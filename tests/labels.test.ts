@@ -140,8 +140,8 @@ describe("plan usage", () => {
     expect(planAllows("pro", "compareAt")).toBe(true);
     expect(planAllows("pro", "customDimensions")).toBe(false);
     expect(planAllows("plus", "logo")).toBe(true);
-    expect(managedPricingUrl("northline", "tagstack")).toBe(
-      "https://admin.shopify.com/store/northline/charges/tagstack/pricing_plans",
+    expect(managedPricingUrl("northline", "stamptag")).toBe(
+      "https://admin.shopify.com/store/northline/charges/stamptag/pricing_plans",
     );
     expect(currentYearMonth(new Date("2026-12-24T00:00:00Z"))).toBe("2026-12");
     expect(currentYearMonth(new Date("2027-01-01T00:00:00Z"))).toBe("2027-01");
@@ -152,7 +152,7 @@ describe("support and compliance helpers", () => {
   it("defaults the support email and accepts a configured address", () => {
     const previous = process.env.SUPPORT_EMAIL;
     delete process.env.SUPPORT_EMAIL;
-    expect(supportEmail()).toBe("support@tagstack.app");
+    expect(supportEmail()).toBe("support@stamptag.app");
     process.env.SUPPORT_EMAIL = "help@example.com";
     expect(supportEmail()).toBe("help@example.com");
     if (previous == null) delete process.env.SUPPORT_EMAIL;

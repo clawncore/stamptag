@@ -439,8 +439,8 @@ export function LabelApp() {
   const navigation = (
     <Navigation location="/">
       <div className="nav-brand">
-        <img src="/tagstack-icon.png" alt="" width={32} height={32} />
-        <span>TagStack</span>
+        <img src="/stamptag-icon.png" alt="" width={32} height={32} />
+        <span>StampTag</span>
       </div>
       <Navigation.Section
         items={[
@@ -470,7 +470,7 @@ export function LabelApp() {
       >
         <Page
           fullWidth
-          title="TagStack"
+          title="StampTag"
           subtitle={
             data
               ? `Barcode & Price-Tag Labels · ${data.mode === "demo" ? "Sample store" : data.mode === "setup" ? "Connect a store" : data.shop.domain}`
@@ -485,18 +485,18 @@ export function LabelApp() {
           <div className={view === "print" ? "print-view" : undefined}>
           <BlockStack gap="400">
             <div className="page-brand">
-              <img src="/tagstack-icon.png" alt="TagStack" width={32} height={32} />
+              <img src="/stamptag-icon.png" alt="StampTag" width={32} height={32} />
             </div>
             {data?.mode === "demo" ? (
               <Banner tone="info" title="Sample store is ready">
                 <p>
-                  Northline Supply sample products are loaded for testing. This sample catalog is hidden after Shopify credentials are set and a store installs TagStack.
+                  Northline Supply sample products are loaded for testing. This sample catalog is hidden after Shopify credentials are set and a store installs StampTag.
                 </p>
               </Banner>
             ) : null}
             {data?.mode === "setup" ? (
               <Banner tone="warning" title="Connect a Shopify store">
-                <p>Shopify credentials are set. Sample products stay hidden until a store installs TagStack.</p>
+                <p>Shopify credentials are set. Sample products stay hidden until a store installs StampTag.</p>
               </Banner>
             ) : null}
             {limitBanner ? (

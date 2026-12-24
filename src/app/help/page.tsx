@@ -4,8 +4,8 @@ import { supportEmail } from "@/lib/support";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "How to Use · TagStack",
-  description: "Print Shopify barcode and price-tag labels with TagStack.",
+  title: "How to Use · StampTag",
+  description: "Print Shopify barcode and price-tag labels with StampTag.",
 };
 
 export default function HelpPage() {
@@ -13,7 +13,7 @@ export default function HelpPage() {
   return (
     <LegalPage title="How to Use" updated="24 December 2026">
       <p>
-        TagStack prints barcode and price-tag labels from a Shopify catalog, a purchase order, or an inventory transfer.
+        StampTag prints barcode and price-tag labels from a Shopify catalog, a purchase order, or an inventory transfer.
         Quantities start at 0 so a print job never adds extras by accident.
       </p>
 
@@ -40,14 +40,14 @@ export default function HelpPage() {
         <li>Avery 5160, 5163, and 5167 sheets are calibrated in inches. A scaled print shifts every sticker.</li>
         <li>For DYMO and Zebra rolls, set the printer paper size to the roll size, such as 2.25" × 1.25" or 3.5" × 1.125".</li>
         <li>Print one test page on plain paper, hold it against a label sheet, and confirm the first sticker lines up before using label stock.</li>
-        <li>If the first row sits too high or low, check the printer’s unprintable margin and reprint at 100% before changing TagStack settings.</li>
+        <li>If the first row sits too high or low, check the printer’s unprintable margin and reprint at 100% before changing StampTag settings.</li>
       </ul>
 
       <h2>Barcodes</h2>
       <ul>
         <li>Variants with no barcode show a Missing barcode badge. Open Barcodes to generate CODE128, EAN-13, or UPC-A values.</li>
         <li>Generation skips variants that already have a barcode unless you opt in to overwrite them.</li>
-        <li>TagStack checks the catalog for duplicate barcodes before and after generation. Scanners cannot tell two variants apart while they share a barcode.</li>
+        <li>StampTag checks the catalog for duplicate barcodes before and after generation. Scanners cannot tell two variants apart while they share a barcode.</li>
         <li>The sample catalog includes one intentional duplicate so you can see that warning. Change one of those barcodes before relying on a scan.</li>
       </ul>
 
@@ -55,7 +55,7 @@ export default function HelpPage() {
       <p>
         Email <a href={`mailto:${email}`}>{email}</a> with the shop domain, the label stock you printed, and a photo of a
         misaligned sheet if the layout is off. This address is set with the <code>SUPPORT_EMAIL</code> environment variable
-        and defaults to <code>support@tagstack.app</code>.
+        and defaults to <code>support@stamptag.app</code>.
       </p>
       <p>
         Also see the <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms of Service</a>.

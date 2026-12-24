@@ -1,6 +1,6 @@
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration
 
-name = "TagStack"
+name = "StampTag"
 client_id = "REPLACE_WITH_SHOPIFY_API_KEY"
 application_url = "https://REPLACE_WITH_APP_HOST"
 embedded = true

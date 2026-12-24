@@ -1,4 +1,4 @@
-# TagStack
+# StampTag
 
 Barcode and price-tag labels for a Shopify catalog. When Shopify credentials are not set, the app opens on the Northline Supply sample store so every feature can be tried immediately.
 
@@ -35,9 +35,9 @@ Set these environment variables, then install the app on a store:
 - `SHOPIFY_API_SECRET`
 - `SHOPIFY_APP_URL`
 - `DATABASE_URL`
-- `SHOPIFY_APP_HANDLE` (optional, defaults to `tagstack`)
-- `SUPPORT_EMAIL` (optional, defaults to `support@tagstack.app`)
+- `SHOPIFY_APP_HANDLE` (optional, defaults to `stamptag`)
+- `SUPPORT_EMAIL` (optional, defaults to `support@stamptag.app`)
 
-Once those credentials are set, sample products are not shown. A store has to install TagStack before catalog data loads.
+Once those credentials are set, sample products are not shown. A store has to install StampTag before catalog data loads.
 
 `shopify.app.toml` lists the Admin API scopes, including purchase-order read access on API version 2026-10.

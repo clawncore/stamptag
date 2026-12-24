@@ -246,7 +246,7 @@ export async function renderLabelPdf(request: PrintRequest): Promise<Uint8Array>
 
   const pdf = await PDFDocument.create();
   pdf.setTitle("Barcode labels");
-  pdf.setProducer("TagStack");
+  pdf.setProducer("StampTag");
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdf.embedFont(StandardFonts.HelveticaBold);
   let logoImage = null;

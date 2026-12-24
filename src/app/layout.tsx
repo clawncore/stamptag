@@ -3,14 +3,14 @@ import "@shopify/polaris/build/esm/styles.css";
 import "./globals.css";
 
 export const metadata = {
-  title: "TagStack",
-  description: "TagStack barcode and price-tag labels for Shopify products, purchase orders, and CSV files.",
+  title: "StampTag",
+  description: "StampTag barcode and price-tag labels for Shopify products, purchase orders, and CSV files.",
   icons: {
     icon: [
       { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
-      { url: "/tagstack-icon.png", sizes: "1200x1200", type: "image/png" },
+      { url: "/stamptag-icon.png", sizes: "1200x1200", type: "image/png" },
     ],
-    apple: "/tagstack-icon-192.png",
+    apple: "/stamptag-icon-192.png",
   },
 };
 

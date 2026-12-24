@@ -4,8 +4,8 @@ import { supportEmail } from "@/lib/support";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Privacy Policy · TagStack",
-  description: "How TagStack handles Shopify shop, product, and inventory data.",
+  title: "Privacy Policy · StampTag",
+  description: "How StampTag handles Shopify shop, product, and inventory data.",
 };
 
 export default function PrivacyPage() {
@@ -13,18 +13,18 @@ export default function PrivacyPage() {
   return (
     <LegalPage title="Privacy Policy" updated="24 December 2026">
       <p>
-        This Privacy Policy describes how TagStack (“we”, “the app”) handles information when a merchant installs TagStack
-        on a Shopify store. TagStack prints barcode and price-tag labels. It does not run a consumer storefront.
+        This Privacy Policy describes how StampTag (“we”, “the app”) handles information when a merchant installs StampTag
+        on a Shopify store. StampTag prints barcode and price-tag labels. It does not run a consumer storefront.
       </p>
 
       <h2>Who this covers</h2>
       <p>
-        This policy covers merchants and staff who use TagStack, and Shopify’s review of the app. It does not cover
+        This policy covers merchants and staff who use StampTag, and Shopify’s review of the app. It does not cover
         Shopify’s own processing of store data. Shopify’s privacy policy applies to the Shopify platform.
       </p>
 
       <h2>Data we access from Shopify</h2>
-      <p>After a merchant approves the app, TagStack requests these Admin API scopes:</p>
+      <p>After a merchant approves the app, StampTag requests these Admin API scopes:</p>
       <ul>
         <li>
           <code>read_products</code> and <code>write_products</code> to list products and variants, and to write generated
@@ -51,13 +51,13 @@ export default function PrivacyPage() {
         <li>Saved label templates, monthly label-print counts, barcode overrides, and an optional store logo uploaded on Plus.</li>
       </ul>
       <p>
-        TagStack does not store customer names, emails, phone numbers, addresses, order histories, or payment details. The
+        StampTag does not store customer names, emails, phone numbers, addresses, order histories, or payment details. The
         app does not request customer or order scopes.
       </p>
 
       <h2>Cookies</h2>
       <p>
-        TagStack sets an HttpOnly session cookie after Shopify OAuth so the embedded app can recognize the installed shop.
+        StampTag sets an HttpOnly session cookie after Shopify OAuth so the embedded app can recognize the installed shop.
         Demo mode may also store the selected plan in a cookie. These cookies are required for the app to function.
       </p>
 
@@ -71,32 +71,32 @@ export default function PrivacyPage() {
 
       <h2>Sharing</h2>
       <p>
-        We share data with Shopify to provide the app, and with the hosting provider that runs TagStack and its database.
+        We share data with Shopify to provide the app, and with the hosting provider that runs StampTag and its database.
         We do not sell personal information. We disclose information if required by law.
       </p>
 
       <h2>Retention and deletion</h2>
       <p>
-        We keep shop records while the app is installed. When a merchant uninstalls TagStack, Shopify sends a shop redact
+        We keep shop records while the app is installed. When a merchant uninstalls StampTag, Shopify sends a shop redact
         webhook and we delete that shop’s stored sessions, templates, usage, barcode overrides, logo, and access token.
         Merchants can also email {email} to request deletion.
       </p>
 
       <h2>GDPR mandatory webhooks</h2>
       <p>
-        TagStack implements Shopify’s mandatory compliance webhooks:
+        StampTag implements Shopify’s mandatory compliance webhooks:
       </p>
       <ul>
         <li>
-          <code>customers/data_request</code> — TagStack stores no customer personal data, so there is no customer record
+          <code>customers/data_request</code> — StampTag stores no customer personal data, so there is no customer record
           to return. The webhook is acknowledged after Shopify’s HMAC is verified.
         </li>
         <li>
-          <code>customers/redact</code> — TagStack stores no customer personal data, so there is no customer record to
+          <code>customers/redact</code> — StampTag stores no customer personal data, so there is no customer record to
           erase. The webhook is acknowledged after HMAC verification.
         </li>
         <li>
-          <code>shop/redact</code> — after HMAC verification, TagStack deletes the shop’s stored app data.
+          <code>shop/redact</code> — after HMAC verification, StampTag deletes the shop’s stored app data.
         </li>
       </ul>
       <p>
@@ -113,7 +113,7 @@ export default function PrivacyPage() {
 
       <h2>International processing</h2>
       <p>
-        TagStack may process shop data in the region where the app is hosted. By installing the app, the merchant
+        StampTag may process shop data in the region where the app is hosted. By installing the app, the merchant
         instructs us to process the catalog data needed to print labels.
       </p>
 
@@ -123,7 +123,7 @@ export default function PrivacyPage() {
       <h2>Contact</h2>
       <p>
         Questions about privacy: <a href={`mailto:${email}`}>{email}</a>. The support address is configured with{" "}
-        <code>SUPPORT_EMAIL</code> and defaults to <code>support@tagstack.app</code>.
+        <code>SUPPORT_EMAIL</code> and defaults to <code>support@stamptag.app</code>.
       </p>
     </LegalPage>
   );

@@ -1,4 +1,4 @@
-const DEFAULT_SUPPORT_EMAIL = "support@tagstack.app";
+const DEFAULT_SUPPORT_EMAIL = "support@stamptag.app";
 
 export function supportEmail(): string {
   const value = process.env.SUPPORT_EMAIL?.trim() ?? "";
