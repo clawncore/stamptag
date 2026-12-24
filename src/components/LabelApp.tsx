@@ -36,6 +36,7 @@ import {
 import { LabelPreview } from "./LabelPreview";
 import { SheetPicker } from "./SheetPicker";
 import { SiteFooter } from "./SiteFooter";
+import { filenameFromContentDisposition, formatPdfTimestamp } from "@/lib/pdf-filename";
 import { customLayout } from "@/lib/presets";
 import {
   DEFAULT_DESIGN,
@@ -188,6 +189,11 @@ export function LabelApp() {
 
   const preset = data?.presets.find((item) => item.id === presetId);
   const layout = presetId === "custom" ? customLayout(custom) : preset;
+  useEffect(() => {
+    if (!layout || layout.kind !== "sheet") return;
+    const slots = layout.columns * layout.rows;
+    if (startAt < 1 || startAt > slots) setStartAt(1);
+  }, [layout, startAt]);
   const visible = useMemo(() => {
     const catalog = data?.catalog ?? [];
     const needle = query.trim().toLowerCase();
@@ -294,6 +300,8 @@ export function LabelApp() {
           design,
           startAt,
           quantities,
+          downloadedAt: formatPdfTimestamp(new Date()),
+          timezoneOffsetMinutes: new Date().getTimezoneOffset(),
         }),
       });
       if (!response.ok) {
@@ -312,7 +320,7 @@ export function LabelApp() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "barcode-labels.pdf";
+      link.download = filenameFromContentDisposition(response.headers.get("Content-Disposition")) ?? "labels.pdf";
       link.click();
       URL.revokeObjectURL(url);
       setToast(`Downloaded ${response.headers.get("X-Labels-Printed") ?? labelCount} labels`);
@@ -705,6 +713,16 @@ export function LabelApp() {
                         />
                         <Checkbox label="Barcode" checked={design.showBarcode} onChange={(checked) => setDesign((current) => ({ ...current, showBarcode: checked }))} />
                         <Checkbox label="Human-readable barcode text" checked={design.showBarcodeText} onChange={(checked) => setDesign((current) => ({ ...current, showBarcodeText: checked }))} />
+                        <Checkbox
+                          label="Use SKU as Code-128 barcode when barcode is missing"
+                          checked={design.useSkuBarcode !== false}
+                          onChange={(checked) => setDesign((current) => ({ ...current, useSkuBarcode: checked }))}
+                        />
+                        <Checkbox
+                          label="Label outline"
+                          checked={design.showOutline === true}
+                          onChange={(checked) => setDesign((current) => ({ ...current, showOutline: checked }))}
+                        />
                         <TextField
                           label="Font size"
                           type="number"
@@ -812,6 +830,7 @@ export function LabelApp() {
                         <Button onClick={() => {
                           setDesign({ ...DEFAULT_DESIGN, ...template.config });
                           if (template.config.presetId) setPresetId(template.config.presetId);
+                          setStartAt(1);
                           setView("print");
                         }}>
                           Use
@@ -819,6 +838,7 @@ export function LabelApp() {
                         <Button onClick={() => {
                           setDesign({ ...DEFAULT_DESIGN, ...template.config });
                           if (template.config.presetId) setPresetId(template.config.presetId);
+                          setStartAt(1);
                           setTemplateName(template.name);
                           setEditingTemplateId(template.id);
                           setToast("Template loaded. Change the design, then save to update it.");

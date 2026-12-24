@@ -4,6 +4,7 @@ import { badRequest, json } from "@/lib/http";
 import { addUsage, featureAllowed, getShopContext, loadCatalog, usageFor } from "@/lib/shop-context";
 import { PLANS, remainingLabels, usageLabel } from "@/lib/plans";
 import { prisma } from "@/lib/db";
+import { labelPdfFilename, pdfContentDisposition, resolvePdfTimestamp } from "@/lib/pdf-filename";
 import { DEFAULT_DESIGN, type LabelDesign, type Unit } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -25,6 +26,8 @@ type PrintBody = {
   design?: Partial<LabelDesign>;
   startAt?: number;
   quantities?: Record<string, number>;
+  downloadedAt?: string;
+  timezoneOffsetMinutes?: number;
 };
 
 export async function POST(request: Request) {
@@ -82,6 +85,8 @@ export async function POST(request: Request) {
 
   const design: LabelDesign = { ...DEFAULT_DESIGN, ...(body.design ?? {}) };
   design.fontSize = Math.min(18, Math.max(5, Number(design.fontSize) || 8));
+  design.showOutline = design.showOutline === true;
+  design.useSkuBarcode = design.useSkuBarcode !== false;
   if (!featureAllowed(context, "compareAt")) design.showCompareAt = false;
 
   let logo: { bytes: Uint8Array; mime: string } | null = null;
@@ -96,17 +101,25 @@ export async function POST(request: Request) {
   const pdf = await renderLabelPdf({
     layout,
     design,
-    startAt: body.startAt ?? 1,
+    startAt: Number.isFinite(Number(body.startAt)) ? Number(body.startAt) : 1,
     currency: context.currency,
     items,
     logo,
   });
   await addUsage(context.shopId, labels.length);
 
+  const filename = labelPdfFilename(
+    items.map((item) => item.variant),
+    resolvePdfTimestamp({
+      downloadedAt: body.downloadedAt,
+      timezoneOffsetMinutes: body.timezoneOffsetMinutes,
+    }),
+  );
+
   return new Response(Buffer.from(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": 'attachment; filename="barcode-labels.pdf"',
+      "Content-Disposition": pdfContentDisposition(filename),
       "Cache-Control": "private, no-store",
       "X-Labels-Printed": String(labels.length),
       "X-Plan-Limit": String(PLANS[context.plan].monthlyLabels ?? "unlimited"),

@@ -10,6 +10,8 @@ export type LabelDesign = {
   showCompareAt: boolean;
   showBarcode: boolean;
   showBarcodeText: boolean;
+  showOutline: boolean;
+  useSkuBarcode: boolean;
   fontSize: number;
   barcodeFormat: BarcodeFormat;
 };
@@ -73,6 +75,8 @@ export const DEFAULT_DESIGN: LabelDesign = {
   showCompareAt: true,
   showBarcode: true,
   showBarcodeText: true,
+  showOutline: false,
+  useSkuBarcode: true,
   fontSize: 8,
   barcodeFormat: "code128",
 };

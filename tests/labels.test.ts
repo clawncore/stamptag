@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { PDFDocument } from "pdf-lib";
-import { findDuplicateBarcodes, isValidEan13, isValidUpcA, planBarcodeGeneration } from "../src/lib/barcodes";
+import { findDuplicateBarcodes, isValidEan13, isValidUpcA, planBarcodeGeneration, resolvePrintBarcode } from "../src/lib/barcodes";
 import { matchCsvRows, parseLabelCsv } from "../src/lib/csv";
 import { demoVariants } from "../src/lib/demo-store";
-import { renderLabelPdf } from "../src/lib/pdf";
+import { barcodeLayout, renderLabelPdf } from "../src/lib/pdf";
 import { getPreset, labelsPerPage } from "../src/lib/presets";
 import { pageCountFor, placeLabels } from "../src/lib/sheet-layout";
 import { inchesToPt } from "../src/lib/units";
 import { DEFAULT_DESIGN } from "../src/lib/types";
 import { currentYearMonth, managedPricingUrl, planAllows, remainingLabels, usageLabel } from "../src/lib/plans";
+import {
+  filenameFromContentDisposition,
+  labelPdfFilename,
+  pdfContentDisposition,
+  resolvePdfTimestamp,
+  sanitizeFilenamePart,
+} from "../src/lib/pdf-filename";
 import { supportEmail } from "../src/lib/support";
 import { verifyShopifyWebhookHmac } from "../src/lib/shopify-webhook";
 import { createHmac } from "node:crypto";
@@ -210,5 +217,86 @@ describe("PDF dimensions", () => {
     });
     const doc = await PDFDocument.load(pdf);
     expect(doc.getPageCount()).toBe(2);
+  });
+});
+
+describe("label PDF filenames", () => {
+  const stamp = "2026-12-25 01-41";
+
+  it("names a single-item batch with the barcode and local timestamp", () => {
+    expect(labelPdfFilename([{ barcode: "012345678905", sku: "HLS-S" }], stamp)).toBe(
+      "012345678905 (2026-12-25 01-41).pdf",
+    );
+  });
+
+  it("names a multi-item batch with the first barcode and the extra variant count", () => {
+    expect(
+      labelPdfFilename(
+        [
+          { barcode: "012345678905", sku: "HLS-S" },
+          { barcode: "2001234567893", sku: "CET-S-NAT" },
+          { barcode: "036000291452", sku: "RWB-MOSS" },
+          { barcode: "4006381333931", sku: "TOTE-NAT" },
+        ],
+        stamp,
+      ),
+    ).toBe("012345678905 +3 more (2026-12-25 01-41).pdf");
+  });
+
+  it("falls back to the SKU, then labels, when the first item has no barcode", () => {
+    expect(labelPdfFilename([{ barcode: "", sku: "HLS-L" }], stamp)).toBe("HLS-L (2026-12-25 01-41).pdf");
+    expect(labelPdfFilename([{ barcode: "  ", sku: "" }], stamp)).toBe("labels (2026-12-25 01-41).pdf");
+  });
+
+  it("strips unsafe filename characters and keeps spaces and parentheses", () => {
+    expect(sanitizeFilenamePart('AB/12:34*?"<>| (lot)')).toBe("AB1234 (lot)");
+    expect(labelPdfFilename([{ barcode: '01/23:45*?"<>|', sku: "SKU" }], stamp)).toBe(
+      "012345 (2026-12-25 01-41).pdf",
+    );
+    const header = pdfContentDisposition("012345678905 (2026-12-25 01-41).pdf");
+    expect(header).toContain('filename="012345678905 (2026-12-25 01-41).pdf"');
+    expect(header).toContain("filename*=UTF-8''012345678905%20%282026-12-25%2001-41%29.pdf");
+    expect(filenameFromContentDisposition(header)).toBe("012345678905 (2026-12-25 01-41).pdf");
+  });
+
+  it("uses the browser timestamp when it is valid and UTC when it is missing", () => {
+    expect(resolvePdfTimestamp({ downloadedAt: stamp })).toBe(stamp);
+    expect(resolvePdfTimestamp({}, new Date("2026-12-25T01:41:00Z"))).toBe("2026-12-25 01-41");
+    expect(resolvePdfTimestamp({ downloadedAt: "2026-12-25 01:41" }, new Date("2026-12-25T01:41:00Z"))).toBe(
+      "2026-12-25 01-41",
+    );
+  });
+});
+
+describe("barcode layout and missing barcodes", () => {
+  it("keeps a natural module width instead of stretching bars across a wide label", () => {
+    const wide = barcodeLayout("012345678905", "upca", 180);
+    const narrow = barcodeLayout("012345678905", "upca", 90);
+    expect(wide).not.toBeNull();
+    expect(narrow).not.toBeNull();
+    expect(wide!.stretched).toBe(false);
+    expect(wide!.moduleWidth).toBeLessThanOrEqual(0.94);
+    expect(wide!.totalWidth).toBeLessThan(180);
+    expect(narrow!.moduleWidth).toBeLessThan(wide!.moduleWidth);
+    expect(narrow!.totalWidth).toBeLessThanOrEqual(90.01);
+  });
+
+  it("uses the SKU as Code-128 when the barcode is missing and the toggle is on", () => {
+    expect(resolvePrintBarcode({ barcode: "", sku: "HLS-L" }, DEFAULT_DESIGN)).toEqual({
+      text: "HLS-L",
+      format: "code128",
+      fromSku: true,
+    });
+    expect(resolvePrintBarcode({ barcode: "", sku: "HLS-L" }, { ...DEFAULT_DESIGN, useSkuBarcode: false })).toBeNull();
+  });
+
+  it("starts a new Avery sheet on sticker 1 at the top-left", () => {
+    const sheet = getPreset("avery-5160")!;
+    const [first] = placeLabels(1, 1, sheet);
+    expect(first.slot).toBe(1);
+    expect(first.column).toBe(0);
+    expect(first.row).toBe(0);
+    expect(DEFAULT_DESIGN.showOutline).toBe(false);
+    expect(DEFAULT_DESIGN.useSkuBarcode).toBe(true);
   });
 });

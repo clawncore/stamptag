@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import bwipjs from "bwip-js";
 import type { BarcodeFormat, CatalogVariant, LabelDesign, SheetLayout } from "./types";
-import { formatCompatible, toEan13, toUpcA } from "./barcodes";
+import { formatCompatible, resolvePrintBarcode, toEan13, toUpcA } from "./barcodes";
 import { placeLabels } from "./sheet-layout";
 import { inchesToPt } from "./units";
 
@@ -83,6 +83,37 @@ function barcodePayload(barcode: string, format: BarcodeFormat): { bcid: string;
   return { bcid: "code128", text: barcode };
 }
 
+const NATURAL_MODULE_PT = 0.94;
+
+function quietModules(bcid: string): { left: number; right: number } {
+  if (bcid === "ean13") return { left: 11, right: 7 };
+  if (bcid === "upca") return { left: 9, right: 9 };
+  return { left: 10, right: 10 };
+}
+
+export function barcodeLayout(barcode: string, format: BarcodeFormat, maxWidth: number) {
+  const payload = barcodePayload(barcode, format);
+  if (!payload || maxWidth <= 0) return null;
+  const raw = bwipjs.raw({ bcid: payload.bcid, text: payload.text, includetext: false });
+  const symbol = raw[0];
+  if (!symbol || !("sbs" in symbol) || !symbol.sbs.length) return null;
+  const bars = symbol.sbs;
+  const modules = bars.reduce((sum, value) => sum + value, 0);
+  const quiet = quietModules(payload.bcid);
+  const totalModules = modules + quiet.left + quiet.right;
+  const fitModule = maxWidth / totalModules;
+  const moduleWidth = Math.min(NATURAL_MODULE_PT, fitModule);
+  if (!(moduleWidth > 0)) return null;
+  return {
+    bars,
+    moduleWidth,
+    symbolWidth: modules * moduleWidth,
+    quietLeft: quiet.left * moduleWidth,
+    totalWidth: totalModules * moduleWidth,
+    stretched: moduleWidth > NATURAL_MODULE_PT + 0.001,
+  };
+}
+
 function drawBarcode(
   page: PDFPage,
   barcode: string,
@@ -92,29 +123,24 @@ function drawBarcode(
   width: number,
   height: number,
 ) {
-  const payload = barcodePayload(barcode, format);
-  if (!payload || width <= 0 || height <= 0) return false;
-  const raw = bwipjs.raw({ bcid: payload.bcid, text: payload.text, includetext: false });
-  const symbol = raw[0];
-  if (!symbol || !("sbs" in symbol) || !symbol.sbs.length) return false;
-  const bars = symbol.sbs;
-  const modules = bars.reduce((sum, value) => sum + value, 0);
-  const moduleWidth = width / modules;
-  let cursor = x;
-  bars.forEach((moduleCount, index) => {
-    const barWidth = moduleCount * moduleWidth;
+  const layout = barcodeLayout(barcode, format, width);
+  if (!layout || height <= 0) return null;
+  const origin = x + Math.max(0, (width - layout.totalWidth) / 2) + layout.quietLeft;
+  let cursor = origin;
+  layout.bars.forEach((moduleCount, index) => {
+    const barWidth = moduleCount * layout.moduleWidth;
     if (index % 2 === 0) {
       page.drawRectangle({
         x: cursor,
         y,
-        width: Math.max(barWidth, 0.2),
+        width: barWidth,
         height,
         color: rgb(0, 0, 0),
       });
     }
     cursor += barWidth;
   });
-  return true;
+  return layout;
 }
 
 function drawLabel(
@@ -129,22 +155,53 @@ function drawLabel(
   font: PDFFont,
   fontBold: PDFFont,
 ) {
-  const pad = Math.min(4, width * 0.04, height * 0.08);
-  const innerX = x + pad;
-  const innerW = Math.max(8, width - pad * 2);
+  if (design.showOutline) {
+    page.drawRectangle({
+      x: x + 0.4,
+      y: y + 0.4,
+      width: Math.max(1, width - 0.8),
+      height: Math.max(1, height - 0.8),
+      borderColor: rgb(0.72, 0.74, 0.76),
+      borderWidth: 0.4,
+    });
+  }
+
+  const padX = Math.min(7, Math.max(4.5, width * 0.04));
+  const padY = Math.min(4.5, Math.max(3, height * 0.045));
+  const innerX = x + padX;
+  const innerW = Math.max(8, width - padX * 2);
   const compact = height < 52;
-  const barcodeBand = design.showBarcode && variant.barcode ? Math.max(compact ? 12 : 18, height * (compact ? 0.36 : 0.34)) : 0;
-  const textFloor = y + pad + barcodeBand;
-  let cursorTop = y + height - pad;
-  const base = Math.max(compact ? 5 : 5.5, Math.min(design.fontSize, height * (compact ? 0.2 : 0.22)));
-  const small = Math.max(4.5, base - 1.5);
+  const printed = design.showBarcode ? resolvePrintBarcode(variant, design) : null;
+  const showDigits = Boolean(printed && design.showBarcodeText && !compact);
+  const digitSize = compact ? 4.5 : 5.5;
+  const barcodeGap = compact ? 1.2 : 2.2;
+  const digitGap = showDigits ? 1.6 : 0;
+  const lineGap = compact ? 0.8 : 1.1;
+  const base = Math.max(compact ? 5 : 6.5, Math.min(design.fontSize, height * (compact ? 0.18 : 0.12)));
+  const small = Math.max(4.5, base - 1.15);
+  const showVariant = !compact && design.showVariant && Boolean(variant.variantTitle) && variant.variantTitle !== "Default Title";
+  const showSku = !compact && design.showSku && Boolean(variant.sku);
+  const showPriceRow = design.showPrice || (design.showCompareAt && Boolean(variant.compareAtPrice));
+  let textHeight = 0;
+  if (design.showTitle) textHeight += base + lineGap;
+  if (showVariant) textHeight += small + lineGap;
+  if (showSku) textHeight += small + lineGap;
+  if (showPriceRow) textHeight += base + lineGap;
+  const barcodeMin = design.showBarcode ? (compact ? 10 : 14) : 0;
+  const digitBlock = showDigits ? digitSize + digitGap : 0;
+  const availableForBars = height - padY * 2 - textHeight - digitBlock - (design.showBarcode ? barcodeGap : 0);
+  const barCap = compact ? 14 : 18;
+  const barHeight = design.showBarcode ? Math.max(8, Math.min(barCap, availableForBars > 0 ? availableForBars : barcodeMin)) : 0;
+  const barcodeBand = design.showBarcode ? barHeight + digitBlock : 0;
+  const textFloor = y + padY + barcodeBand + (barcodeBand > 0 ? barcodeGap : 0);
+  let cursorTop = y + height - padY;
   const textWidth = compact && barcodeBand > 0 ? innerW * 0.52 : innerW;
 
   const drawLine = (text: string, size: number, bold: boolean, strike = false) => {
     const used = bold ? fontBold : font;
-    const lines = wrapText(text, used, size, textWidth, compact ? 1 : size >= base ? 2 : 1);
+    const lines = wrapText(text, used, size, textWidth, compact || height < 80 ? 1 : size >= base ? 2 : 1);
     for (const line of lines) {
-      cursorTop -= size + 1;
+      cursorTop -= size + lineGap;
       if (cursorTop < textFloor) return;
       page.drawText(line, {
         x: innerX,
@@ -166,16 +223,13 @@ function drawLabel(
   };
 
   if (design.showTitle) drawLine(variant.productTitle, base, true);
-  if (!compact && design.showVariant && variant.variantTitle && variant.variantTitle !== "Default Title") {
-    drawLine(variant.variantTitle, small, false);
-  }
-  if (!compact && design.showSku && variant.sku) drawLine(`SKU ${variant.sku}`, small, false);
+  if (showVariant) drawLine(variant.variantTitle, small, false);
+  if (showSku) drawLine(`SKU ${variant.sku}`, small, false);
 
   if (design.showPrice || design.showCompareAt) {
-    cursorTop -= 1;
     const priceSize = base;
     let priceX = innerX;
-    if (design.showCompareAt && variant.compareAtPrice && cursorTop - priceSize >= textFloor) {
+    if (design.showCompareAt && variant.compareAtPrice && cursorTop - priceSize >= y + padY) {
       const compare = money(variant.compareAtPrice, currency);
       page.drawText(compare, {
         x: priceX,
@@ -193,7 +247,7 @@ function drawLabel(
       });
       priceX += compareWidth + 4;
     }
-    if (design.showPrice && cursorTop - priceSize >= textFloor) {
+    if (design.showPrice && cursorTop - priceSize >= y + padY) {
       page.drawText(money(variant.price, currency), {
         x: priceX,
         y: cursorTop - priceSize,
@@ -205,31 +259,34 @@ function drawLabel(
     cursorTop -= priceSize + 2;
   }
 
-  if (design.showBarcode && variant.barcode && barcodeBand > 0) {
-    const textReserve = design.showBarcodeText && !compact ? small + 1 : 0;
+  if (design.showBarcode && barcodeBand > 0) {
     const barcodeX = compact ? innerX + textWidth + 3 : innerX;
     const barcodeW = compact ? Math.max(12, innerW - textWidth - 3) : innerW;
-    const barcodeBottom = y + pad + textReserve;
-    const barcodeTop = compact ? y + height - pad : Math.min(cursorTop - 1, y + pad + barcodeBand);
-    const barcodeHeight = Math.max(8, barcodeTop - barcodeBottom);
-    const drawn = drawBarcode(
-      page,
-      variant.barcode,
-      design.barcodeFormat,
-      barcodeX,
-      barcodeBottom,
-      barcodeW,
-      barcodeHeight,
-    );
-    if (drawn && design.showBarcodeText && !compact) {
-      const label = variant.barcode;
-      const labelWidth = font.widthOfTextAtSize(label, small);
-      page.drawText(label, {
-        x: innerX + Math.max(0, (innerW - labelWidth) / 2),
-        y: y + pad,
+    const digitY = y + padY;
+    const barcodeBottom = digitY + (showDigits ? digitSize + digitGap : 0);
+    const barcodeHeight = Math.max(8, barHeight);
+    if (printed) {
+      const drawn = drawBarcode(page, printed.text, printed.format, barcodeX, barcodeBottom, barcodeW, barcodeHeight);
+      if (drawn && showDigits) {
+        const label = printed.text;
+        const labelWidth = font.widthOfTextAtSize(label, digitSize);
+        page.drawText(label, {
+          x: innerX + Math.max(0, (innerW - labelWidth) / 2),
+          y: digitY,
+          size: digitSize,
+          font,
+          color: rgb(0.12, 0.12, 0.12),
+        });
+      }
+    } else if (!compact) {
+      const note = "No barcode";
+      const noteWidth = font.widthOfTextAtSize(note, small);
+      page.drawText(note, {
+        x: innerX + Math.max(0, (innerW - noteWidth) / 2),
+        y: barcodeBottom + Math.max(2, barcodeHeight / 2 - small / 2),
         size: small,
         font,
-        color: rgb(0.1, 0.1, 0.1),
+        color: rgb(0.45, 0.45, 0.45),
       });
     }
   }

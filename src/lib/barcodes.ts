@@ -38,6 +38,18 @@ export function detectFormat(barcode: string): BarcodeFormat {
   return "code128";
 }
 
+export function resolvePrintBarcode(
+  variant: { barcode?: string | null; sku?: string | null },
+  design: { barcodeFormat: BarcodeFormat; useSkuBarcode?: boolean },
+): { text: string; format: BarcodeFormat; fromSku: boolean } | null {
+  const barcode = normalizeBarcode(variant.barcode);
+  if (barcode) return { text: barcode, format: design.barcodeFormat, fromSku: false };
+  if (design.useSkuBarcode === false) return null;
+  const sku = (variant.sku ?? "").trim();
+  if (sku && formatCompatible(sku, "code128")) return { text: sku, format: "code128", fromSku: true };
+  return null;
+}
+
 export function formatCompatible(barcode: string, format: BarcodeFormat): boolean {
   if (format === "ean13") return isValidEan13(barcode) || isValidUpcA(barcode);
   if (format === "upca") return isValidUpcA(barcode) || (isValidEan13(barcode) && barcode.startsWith("0"));
