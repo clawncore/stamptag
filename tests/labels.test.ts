@@ -9,6 +9,9 @@ import { pageCountFor, placeLabels } from "../src/lib/sheet-layout";
 import { inchesToPt } from "../src/lib/units";
 import { DEFAULT_DESIGN } from "../src/lib/types";
 import { currentYearMonth, managedPricingUrl, planAllows, remainingLabels, usageLabel } from "../src/lib/plans";
+import { supportEmail } from "../src/lib/support";
+import { verifyShopifyWebhookHmac } from "../src/lib/shopify-webhook";
+import { createHmac } from "node:crypto";
 
 describe("Avery start-offset maths", () => {
   const sheet = getPreset("avery-5160")!;
@@ -114,6 +117,29 @@ describe("plan usage", () => {
     );
     expect(currentYearMonth(new Date("2026-12-24T00:00:00Z"))).toBe("2026-12");
     expect(currentYearMonth(new Date("2027-01-01T00:00:00Z"))).toBe("2027-01");
+  });
+});
+
+describe("support and compliance helpers", () => {
+  it("defaults the support email and accepts a configured address", () => {
+    const previous = process.env.SUPPORT_EMAIL;
+    delete process.env.SUPPORT_EMAIL;
+    expect(supportEmail()).toBe("support@stocktag.app");
+    process.env.SUPPORT_EMAIL = "help@example.com";
+    expect(supportEmail()).toBe("help@example.com");
+    if (previous == null) delete process.env.SUPPORT_EMAIL;
+    else process.env.SUPPORT_EMAIL = previous;
+  });
+
+  it("accepts a valid Shopify webhook HMAC and rejects a bad one", () => {
+    const previous = process.env.SHOPIFY_API_SECRET;
+    process.env.SHOPIFY_API_SECRET = "test-secret";
+    const body = '{"shop_domain":"northline-supply.myshopify.com"}';
+    const hmac = createHmac("sha256", "test-secret").update(body, "utf8").digest("base64");
+    expect(verifyShopifyWebhookHmac(body, hmac)).toBe(true);
+    expect(verifyShopifyWebhookHmac(body, "nope")).toBe(false);
+    if (previous == null) delete process.env.SHOPIFY_API_SECRET;
+    else process.env.SHOPIFY_API_SECRET = previous;
   });
 });
 

@@ -31,9 +31,11 @@ import {
   NoteIcon,
   PlanIcon,
   PrintIcon,
+  QuestionCircleIcon,
 } from "@shopify/polaris-icons";
 import { LabelPreview } from "./LabelPreview";
 import { SheetPicker } from "./SheetPicker";
+import { SiteFooter } from "./SiteFooter";
 import { customLayout } from "@/lib/presets";
 import {
   DEFAULT_DESIGN,
@@ -206,6 +208,16 @@ export function LabelApp() {
       }
       return next;
     });
+  }
+
+  function clearJob() {
+    setQuantities((current) => {
+      const next = { ...current };
+      for (const id of Object.keys(next)) next[id] = 0;
+      return next;
+    });
+    setSelected({});
+    setOrderId("");
   }
 
   async function loadOrder(id: string) {
@@ -413,6 +425,7 @@ export function LabelApp() {
           { label: "Templates", icon: NoteIcon, selected: view === "templates", onClick: () => { setView("templates"); setMobileNav(false); } },
           { label: "Plans & Usage", icon: PlanIcon, selected: view === "plan", onClick: () => { setView("plan"); setMobileNav(false); } },
           { label: "Connect Shopify", icon: ConnectIcon, selected: view === "connect", onClick: () => { setView("connect"); setMobileNav(false); } },
+          { label: "How to Use", icon: QuestionCircleIcon, onClick: () => { window.location.href = "/help"; } },
         ]}
       />
     </Navigation>
@@ -441,10 +454,11 @@ export function LabelApp() {
           }
           primaryAction={
             view === "print"
-              ? { content: busy ? "Preparing PDF…" : `Print ${labelCount} labels`, onAction: printPdf, disabled: busy || labelCount === 0 }
+              ? { content: busy ? "Preparing PDF…" : "Download PDF", onAction: printPdf, disabled: busy || labelCount === 0 }
               : undefined
           }
         >
+          <div className={view === "print" ? "print-view" : undefined}>
           <BlockStack gap="400">
             {data?.mode === "demo" ? (
               <Banner tone="info" title="Sample store is ready">
@@ -884,8 +898,25 @@ export function LabelApp() {
                 </BlockStack>
               </Card>
             ) : null}
+            <SiteFooter />
           </BlockStack>
+          </div>
         </Page>
+        {view === "print" && data?.mode !== "setup" ? (
+          <div className="print-bar" role="region" aria-label="Print actions">
+            <Text as="p" variant="bodyMd" fontWeight="semibold">
+              {labelCount} {labelCount === 1 ? "label" : "labels"} selected
+            </Text>
+            <InlineStack gap="200">
+              <Button onClick={clearJob} disabled={busy || labelCount === 0}>
+                Clear
+              </Button>
+              <Button variant="primary" onClick={printPdf} loading={busy} disabled={busy || labelCount === 0}>
+                Download PDF
+              </Button>
+            </InlineStack>
+          </div>
+        ) : null}
         <Modal
           open={connectOpen}
           onClose={() => setConnectOpen(false)}

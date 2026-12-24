@@ -9,6 +9,7 @@ Barcode and price-tag labels for a Shopify catalog. When Shopify credentials are
 - Generate missing CODE128, EAN-13, or UPC-A barcodes without overwriting existing ones.
 - Print calibrated Avery sheets, thermal rolls, or custom sizes, including a start-at-sticker picker.
 - Track monthly label usage and upgrade through Shopify Managed Pricing.
+- Read the in-app How to Use guide at `/help`, plus `/privacy` and `/terms`.
 
 ## Plans
 
@@ -35,6 +36,7 @@ Set these environment variables, then install the app on a store:
 - `SHOPIFY_APP_URL`
 - `DATABASE_URL`
 - `SHOPIFY_APP_HANDLE` (optional, defaults to `stocktag`)
+- `SUPPORT_EMAIL` (optional, defaults to `support@stocktag.app`)
 
 Once those credentials are set, sample products are not shown. A store has to install StockTag before catalog data loads.
 
