@@ -1,0 +1,81 @@
+// Local development schema. Production uses prisma/schema.postgres.prisma.
+// Models stay aligned with migrations/001_init.sql.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Shop {
+  id          String   @id
+  domain      String   @unique
+  name        String
+  plan        String   @default("free")
+  accessToken String?
+  currency    String   @default("USD")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  templates LabelTemplate[]
+  usage     UsageMonth[]
+  barcodes  BarcodeOverride[]
+}
+
+model Session {
+  id          String   @id
+  shop        String
+  state       String
+  isOnline    Boolean  @default(false)
+  scope       String?
+  accessToken String
+  expires     DateTime?
+  createdAt   DateTime @default(now())
+
+  @@index([shop])
+}
+
+model LabelTemplate {
+  id        String   @id
+  shopId    String
+  name      String
+  isDefault Boolean  @default(false)
+  config    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+}
+
+model UsageMonth {
+  id            String @id
+  shopId        String
+  yearMonth     String
+  labelsPrinted Int    @default(0)
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, yearMonth])
+}
+
+model BarcodeOverride {
+  shopId    String
+  variantId String
+  barcode   String
+  updatedAt DateTime @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@id([shopId, variantId])
+}
+
+model OAuthState {
+  id        String   @id
+  shop      String
+  createdAt DateTime @default(now())
+}

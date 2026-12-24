@@ -1,0 +1,135 @@
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: #f1f1f1;
+}
+
+.label-preview {
+  border: 1px solid #c9cccf;
+  background: white;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.05);
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  box-sizing: border-box;
+}
+
+.label-preview img {
+  width: 100%;
+  height: 42%;
+  object-fit: fill;
+  image-rendering: pixelated;
+}
+
+.sheet-grid {
+  display: grid;
+  gap: 4px;
+  max-width: 280px;
+}
+
+.sheet-cell {
+  border: 1px solid #8c9196;
+  background: #fff;
+  min-height: 18px;
+  font-size: 10px;
+  line-height: 18px;
+  text-align: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.sheet-cell.used {
+  background: #e4e5e7;
+  color: #8c9196;
+  cursor: default;
+}
+
+.sheet-cell.start {
+  background: #008060;
+  color: white;
+  border-color: #008060;
+}
+
+.price-row {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.compare {
+  text-decoration: line-through;
+  color: #6d7175;
+}
+
+.sku-line,
+.variant-line,
+.barcode-text {
+  font-size: 11px;
+  color: #202223;
+}
+
+.preview-title {
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.label-preview.compact {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 4px;
+  padding: 3px 4px;
+}
+
+.label-preview.compact .preview-copy {
+  width: 52%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.label-preview.compact img {
+  width: 48%;
+  height: 100%;
+}
+
+.label-preview .preview-title,
+.label-preview .variant-line,
+.label-preview .sku-line,
+.label-preview .barcode-text,
+.label-preview .price-row {
+  font-size: inherit;
+  line-height: 1.15;
+}
+
+.variant-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.3fr) minmax(180px, 1.6fr) 88px;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid #ebebeb;
+}
+
+.variant-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+
+@media (max-width: 720px) {
+  .variant-row {
+    grid-template-columns: minmax(0, 1fr) 88px;
+  }
+
+  .variant-meta {
+    grid-column: 1 / -1;
+  }
+}

@@ -1,0 +1,23 @@
+import { DEMO_PURCHASE_ORDERS, DEMO_TRANSFERS } from "@/lib/demo-store";
+import { featureAllowed, getShopContext } from "@/lib/shop-context";
+import { fetchShopifyPurchaseOrders, fetchShopifyTransfers } from "@/lib/shopify-admin";
+import { json } from "@/lib/http";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const context = await getShopContext();
+  if (!featureAllowed(context, "purchaseOrders")) {
+    return json({ error: "Purchase orders and transfers are included on Pro and Plus.", orders: [] }, 402);
+  }
+  if (context.mode === "shopify" && context.accessToken) {
+    const [orders, transfers] = await Promise.all([
+      fetchShopifyPurchaseOrders(context.domain, context.accessToken),
+      fetchShopifyTransfers(context.domain, context.accessToken).catch(() => []),
+    ]);
+    return json({ orders: [...orders, ...transfers] });
+  }
+  const orders = [...DEMO_PURCHASE_ORDERS, ...DEMO_TRANSFERS].map(({ lines: _lines, ...summary }) => summary);
+  return json({ orders });
+}

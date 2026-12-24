@@ -1,0 +1,776 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AppProvider,
+  Badge,
+  Banner,
+  BlockStack,
+  Box,
+  Button,
+  Card,
+  Checkbox,
+  Divider,
+  FormLayout,
+  Frame,
+  InlineStack,
+  TopBar,
+  Layout,
+  Modal,
+  Navigation,
+  Page,
+  Select,
+  Text,
+  TextField,
+  Toast,
+} from "@shopify/polaris";
+import en from "@shopify/polaris/locales/en.json";
+import {
+  BarcodeIcon,
+  ConnectIcon,
+  NoteIcon,
+  PlanIcon,
+  PrintIcon,
+} from "@shopify/polaris-icons";
+import { LabelPreview } from "./LabelPreview";
+import { SheetPicker } from "./SheetPicker";
+import { customLayout } from "@/lib/presets";
+import {
+  DEFAULT_DESIGN,
+  type BarcodeFormat,
+  type CatalogVariant,
+  type LabelDesign,
+  type LabelPreset,
+  type PlanId,
+  type Unit,
+} from "@/lib/types";
+
+type DuplicateGroup = {
+  barcode: string;
+  variants: Array<{ id: string; productTitle: string; variantTitle: string; sku: string }>;
+};
+
+type Template = {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  config: LabelDesign & { presetId?: string };
+};
+
+type Bootstrap = {
+  mode: "demo" | "shopify";
+  shopifyConfigured: boolean;
+  shop: { name: string; domain: string; currency: string };
+  plan: PlanId;
+  demoUnlock: boolean;
+  usage: { yearMonth: string; labelsPrinted: number; remaining: number | null; limit: number | null };
+  features: { purchaseOrders: boolean; csv: boolean; multiTemplate: boolean };
+  presets: LabelPreset[];
+  collections: Array<{ id: string; title: string }>;
+  catalog: CatalogVariant[];
+  duplicates: DuplicateGroup[];
+  templates: Template[];
+  defaultDesign: LabelDesign;
+};
+
+type OrderSummary = {
+  id: string;
+  name: string;
+  status: string;
+  supplierName: string;
+  kind: "purchase_order" | "transfer";
+};
+
+type View = "print" | "barcodes" | "templates" | "plan" | "connect";
+
+const SAMPLE_CSV = "SKU,quantity\nHLS-L,2\nMUG-12-SLATE,3\nMISSING-SKU,1\n012345678905,1\n";
+
+export function LabelApp() {
+  const [view, setView] = useState<View>("print");
+  const [data, setData] = useState<Bootstrap | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [collectionId, setCollectionId] = useState("all");
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [presetId, setPresetId] = useState("avery-5160");
+  const [design, setDesign] = useState<LabelDesign>(DEFAULT_DESIGN);
+  const [startAt, setStartAt] = useState(1);
+  const [orders, setOrders] = useState<OrderSummary[]>([]);
+  const [orderId, setOrderId] = useState("");
+  const [csvText, setCsvText] = useState(SAMPLE_CSV);
+  const [csvResult, setCsvResult] = useState<string | null>(null);
+  const [overwrite, setOverwrite] = useState(false);
+  const [genFormat, setGenFormat] = useState<BarcodeFormat>("ean13");
+  const [templateName, setTemplateName] = useState("Shelf tag");
+  const [connectOpen, setConnectOpen] = useState(false);
+  const [shopDomain, setShopDomain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
+  const [custom, setCustom] = useState({
+    unit: "in" as Unit,
+    labelWidth: 2.625,
+    labelHeight: 1,
+    marginTop: 0.5,
+    marginLeft: 0.1875,
+    columns: 3,
+    rows: 10,
+    gapX: 0.125,
+    gapY: 0,
+  });
+
+  const refresh = useCallback(async () => {
+    const response = await fetch("/api/bootstrap");
+    if (!response.ok) throw new Error("Could not load the label printer");
+    const payload = (await response.json()) as Bootstrap;
+    setData(payload);
+    const defaults = payload.templates.find((template) => template.isDefault);
+    if (defaults?.config) {
+      setDesign({ ...DEFAULT_DESIGN, ...defaults.config });
+      if (defaults.config.presetId) setPresetId(defaults.config.presetId);
+    }
+    setQuantities((current) => {
+      const next = { ...current };
+      for (const variant of payload.catalog) {
+        if (next[variant.id] == null) next[variant.id] = 0;
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Load failed"));
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!data?.features.purchaseOrders) return;
+    fetch("/api/orders")
+      .then((response) => response.json())
+      .then((payload: { orders?: OrderSummary[] }) => setOrders(payload.orders ?? []))
+      .catch(() => setOrders([]));
+  }, [data?.features.purchaseOrders]);
+
+  const preset = data?.presets.find((item) => item.id === presetId);
+  const layout = presetId === "custom" ? customLayout(custom) : preset;
+  const visible = useMemo(() => {
+    const catalog = data?.catalog ?? [];
+    const needle = query.trim().toLowerCase();
+    return catalog.filter((variant) => {
+      if (collectionId !== "all" && !variant.collectionIds.includes(collectionId)) return false;
+      if (!needle) return true;
+      return [variant.productTitle, variant.variantTitle, variant.sku, variant.barcode]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [collectionId, data?.catalog, query]);
+
+  const labelCount = Object.values(quantities).reduce((sum, value) => sum + (value > 0 ? value : 0), 0);
+  const previewVariant = visible.find((variant) => (quantities[variant.id] ?? 0) > 0) ?? visible[0] ?? null;
+  const missing = (data?.catalog ?? []).filter((variant) => !variant.barcode.trim());
+
+  function setAll(value: number | "stock") {
+    setQuantities((current) => {
+      const next = { ...current };
+      for (const variant of visible) {
+        next[variant.id] = value === "stock" ? Math.max(0, variant.inventoryQuantity) : value;
+      }
+      return next;
+    });
+  }
+
+  async function loadOrder(id: string) {
+    setOrderId(id);
+    if (!id) return;
+    const response = await fetch(`/api/orders/${encodeURIComponent(id)}`);
+    const payload = (await response.json()) as { lines?: Array<{ variantId: string; quantity: number }>; error?: string };
+    if (!response.ok) {
+      setError(payload.error ?? "Could not load that order");
+      return;
+    }
+    setQuantities((current) => {
+      const next = { ...current };
+      for (const key of Object.keys(next)) next[key] = 0;
+      for (const line of payload.lines ?? []) next[line.variantId] = line.quantity;
+      return next;
+    });
+    setToast("Purchase order quantities loaded. Review them before printing.");
+  }
+
+  async function matchPoQuantities() {
+    if (!orderId) {
+      setToast("Choose a purchase order first");
+      return;
+    }
+    await loadOrder(orderId);
+  }
+
+  async function uploadCsv() {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/csv", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ csv: csvText }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        setError(payload.error ?? "CSV upload failed");
+        return;
+      }
+      setQuantities((current) => {
+        const next = { ...current };
+        for (const row of payload.matched ?? []) next[row.variantId] = row.quantity;
+        return next;
+      });
+      const unmatched = (payload.unmatched ?? []).map((row: { key: string }) => row.key).join(", ");
+      const errors = (payload.errors ?? []).map((row: { message: string }) => row.message).join(" ");
+      setCsvResult(
+        `${payload.matched?.length ?? 0} matched. ${payload.unmatched?.length ?? 0} unmatched${unmatched ? `: ${unmatched}` : ""}.${errors ? ` ${errors}` : ""}`,
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function printPdf() {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/print", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          presetId,
+          custom: presetId === "custom" ? custom : undefined,
+          design,
+          startAt,
+          quantities,
+        }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({ error: "Print failed" }));
+        setError(payload.error ?? "Print failed");
+        return;
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "barcode-labels.pdf";
+      link.click();
+      URL.revokeObjectURL(url);
+      setToast(`Downloaded ${response.headers.get("X-Labels-Printed") ?? labelCount} labels`);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function generateBarcodes() {
+    const variantIds = Object.entries(selected)
+      .filter(([, on]) => on)
+      .map(([id]) => id);
+    const targets = variantIds.length ? variantIds : missing.map((variant) => variant.id);
+    setBusy(true);
+    try {
+      const response = await fetch("/api/barcodes/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variantIds: targets, format: genFormat, overwriteExisting: overwrite }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        setError(payload.error ?? "Barcode generation failed");
+        return;
+      }
+      setToast(`Assigned ${payload.assigned?.length ?? 0} barcodes. Skipped ${payload.skippedExisting?.length ?? 0} existing.`);
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveTemplate() {
+    const response = await fetch("/api/templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: templateName, config: { ...design, presetId }, isDefault: true }),
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      setError(payload.error ?? "Could not save template");
+      return;
+    }
+    setToast("Template saved");
+    await refresh();
+  }
+
+  async function templateAction(id: string, action: "default" | "duplicate" | "delete", name?: string) {
+    if (action === "delete") {
+      await fetch(`/api/templates/${id}`, { method: "DELETE" });
+    } else if (action === "duplicate") {
+      const response = await fetch("/api/templates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ duplicateOf: id }),
+      });
+      const payload = await response.json();
+      if (!response.ok) setError(payload.error ?? "Could not duplicate template");
+    } else {
+      await fetch(`/api/templates/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isDefault: true, name }),
+      });
+    }
+    await refresh();
+  }
+
+  async function renameTemplate(id: string, name: string) {
+    await fetch(`/api/templates/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    await refresh();
+  }
+
+  async function setDemoPlan(plan: PlanId, demoUnlock: boolean) {
+    await fetch("/api/plan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plan, demoUnlock }),
+    });
+    await refresh();
+  }
+
+  const navigation = (
+    <Navigation location="/">
+      <Navigation.Section
+        items={[
+          { label: "Print labels", icon: PrintIcon, selected: view === "print", onClick: () => { setView("print"); setMobileNav(false); } },
+          { label: "Barcodes", icon: BarcodeIcon, selected: view === "barcodes", onClick: () => { setView("barcodes"); setMobileNav(false); } },
+          { label: "Templates", icon: NoteIcon, selected: view === "templates", onClick: () => { setView("templates"); setMobileNav(false); } },
+          { label: "Plan usage", icon: PlanIcon, selected: view === "plan", onClick: () => { setView("plan"); setMobileNav(false); } },
+          { label: "Connect Shopify", icon: ConnectIcon, selected: view === "connect", onClick: () => { setView("connect"); setMobileNav(false); } },
+        ]}
+      />
+    </Navigation>
+  );
+
+  return (
+    <AppProvider i18n={en}>
+      <Frame
+        navigation={navigation}
+        showMobileNavigation={mobileNav}
+        onNavigationDismiss={() => setMobileNav(false)}
+        topBar={
+          <TopBar
+            showNavigationToggle
+            onNavigationToggle={() => setMobileNav((open) => !open)}
+          />
+        }
+      >
+        <Page
+          title="Barcode Label Printer"
+          subtitle={data ? `${data.shop.name} · ${data.mode === "demo" ? "Demo store" : data.shop.domain}` : "Loading"}
+          primaryAction={
+            view === "print"
+              ? { content: busy ? "Preparing PDF…" : `Print ${labelCount} labels`, onAction: printPdf, disabled: busy || labelCount === 0 }
+              : undefined
+          }
+        >
+          <BlockStack gap="400">
+            {data?.mode === "demo" ? (
+              <Banner tone="info" title="Demo store is ready">
+                <p>
+                  Sample products, a duplicate barcode, and two purchase orders are loaded. Print a PDF now. Connect a live store when Shopify credentials are set.
+                </p>
+              </Banner>
+            ) : null}
+            {data?.duplicates.length ? (
+              <Banner tone="warning" title="Duplicate barcodes in this catalog">
+                <p>
+                  {data.duplicates
+                    .map((group) => `${group.barcode} is on ${group.variants.map((variant) => variant.sku).join(" and ")}`)
+                    .join(". ")}
+                  . Scanners cannot tell those variants apart until one barcode changes.
+                </p>
+              </Banner>
+            ) : null}
+            {error ? (
+              <Banner tone="critical" title="Something needs attention" onDismiss={() => setError(null)}>
+                <p>{error}</p>
+              </Banner>
+            ) : null}
+
+            {view === "print" ? (
+              <Layout>
+                <Layout.Section>
+                  <BlockStack gap="400">
+                    <Card>
+                      <BlockStack gap="300">
+                        <Text as="h2" variant="headingMd">
+                          Choose products
+                        </Text>
+                        <InlineStack gap="300" wrap>
+                          <Box minWidth="220px">
+                            <TextField label="Search" value={query} onChange={setQuery} autoComplete="off" placeholder="Title, SKU, or barcode" />
+                          </Box>
+                          <Box minWidth="180px">
+                            <Select
+                              label="Collection"
+                              options={[{ label: "All collections", value: "all" }, ...(data?.collections ?? []).map((collection) => ({ label: collection.title, value: collection.id }))]}
+                              value={collectionId}
+                              onChange={setCollectionId}
+                            />
+                          </Box>
+                          <Box minWidth="220px">
+                            <Select
+                              label="Purchase order or transfer"
+                              options={[{ label: data?.features.purchaseOrders ? "Select an order" : "Pro plan required", value: "" }, ...orders.map((order) => ({ label: `${order.name} · ${order.supplierName}`, value: order.id }))]}
+                              value={orderId}
+                              onChange={loadOrder}
+                              disabled={!data?.features.purchaseOrders}
+                            />
+                          </Box>
+                        </InlineStack>
+                        <InlineStack gap="200" wrap>
+                          <Button onClick={() => setAll(1)}>Set all to 1</Button>
+                          <Button onClick={() => setAll("stock")}>Match stock count</Button>
+                          <Button onClick={matchPoQuantities}>Match PO quantity</Button>
+                          <Button onClick={() => setAll(0)}>Clear all</Button>
+                        </InlineStack>
+                        <Text as="p" tone="subdued">
+                          Quantities start at 0 so a print job never adds extras by accident. {labelCount} labels in this job.
+                        </Text>
+                        <Divider />
+                        <BlockStack gap="200">
+                          {visible.map((variant) => (
+                            <div className="variant-row" key={variant.id}>
+                              <Checkbox
+                                label={`${variant.productTitle} · ${variant.variantTitle}`}
+                                checked={Boolean(selected[variant.id])}
+                                onChange={(checked) => setSelected((current) => ({ ...current, [variant.id]: checked }))}
+                              />
+                              <div className="variant-meta">
+                                <Text as="span" tone="subdued">
+                                  {variant.sku || "No SKU"} · {variant.barcode || "No barcode"} · stock {variant.inventoryQuantity}
+                                </Text>
+                                {!variant.barcode ? <Badge tone="attention">Missing barcode</Badge> : null}
+                              </div>
+                              <Box width="88px">
+                                <TextField
+                                  label="Qty"
+                                  labelHidden
+                                  type="number"
+                                  min={0}
+                                  autoComplete="off"
+                                  value={String(quantities[variant.id] ?? 0)}
+                                  onChange={(value) =>
+                                    setQuantities((current) => ({
+                                      ...current,
+                                      [variant.id]: Math.max(0, Math.floor(Number(value) || 0)),
+                                    }))
+                                  }
+                                />
+                              </Box>
+                            </div>
+                          ))}
+                        </BlockStack>
+                      </BlockStack>
+                    </Card>
+
+                    <Card>
+                      <BlockStack gap="300">
+                        <Text as="h2" variant="headingMd">
+                          CSV batch
+                        </Text>
+                        <Text as="p" tone="subdued">
+                          Upload SKU, quantity or barcode, quantity. Unmatched rows stay listed so you can fix them.
+                        </Text>
+                        <TextField label="CSV" value={csvText} onChange={setCsvText} multiline={5} autoComplete="off" />
+                        <InlineStack gap="200">
+                          <Button onClick={uploadCsv} disabled={busy || !data?.features.csv}>
+                            Load CSV
+                          </Button>
+                          <Button
+                            onClick={() => {
+                              const blob = new Blob([SAMPLE_CSV], { type: "text/csv" });
+                              const url = URL.createObjectURL(blob);
+                              const link = document.createElement("a");
+                              link.href = url;
+                              link.download = "label-batch.csv";
+                              link.click();
+                              URL.revokeObjectURL(url);
+                            }}
+                          >
+                            Download sample CSV
+                          </Button>
+                        </InlineStack>
+                        {csvResult ? <Banner tone="info">{csvResult}</Banner> : null}
+                      </BlockStack>
+                    </Card>
+                  </BlockStack>
+                </Layout.Section>
+
+                <Layout.Section variant="oneThird">
+                  <BlockStack gap="400">
+                    <Card>
+                      <BlockStack gap="300">
+                        <Text as="h2" variant="headingMd">
+                          Label designer
+                        </Text>
+                        <Select
+                          label="Label stock"
+                          options={[
+                            ...(data?.presets ?? []).map((item) => ({ label: `${item.name} · ${item.description}`, value: item.id })),
+                            { label: "Custom dimensions", value: "custom" },
+                          ]}
+                          value={presetId}
+                          onChange={(value) => {
+                            setPresetId(value);
+                            setStartAt(1);
+                          }}
+                        />
+                        {presetId === "custom" ? (
+                          <FormLayout>
+                            <Select
+                              label="Units"
+                              options={[
+                                { label: "Inches", value: "in" },
+                                { label: "Millimetres", value: "mm" },
+                              ]}
+                              value={custom.unit}
+                              onChange={(value) => setCustom((current) => ({ ...current, unit: value as Unit }))}
+                            />
+                            <FormLayout.Group>
+                              <TextField label="Width" type="number" autoComplete="off" value={String(custom.labelWidth)} onChange={(value) => setCustom((current) => ({ ...current, labelWidth: Number(value) }))} />
+                              <TextField label="Height" type="number" autoComplete="off" value={String(custom.labelHeight)} onChange={(value) => setCustom((current) => ({ ...current, labelHeight: Number(value) }))} />
+                            </FormLayout.Group>
+                            <FormLayout.Group>
+                              <TextField label="Top margin" type="number" autoComplete="off" value={String(custom.marginTop)} onChange={(value) => setCustom((current) => ({ ...current, marginTop: Number(value) }))} />
+                              <TextField label="Left margin" type="number" autoComplete="off" value={String(custom.marginLeft)} onChange={(value) => setCustom((current) => ({ ...current, marginLeft: Number(value) }))} />
+                            </FormLayout.Group>
+                            <FormLayout.Group>
+                              <TextField label="Columns" type="number" autoComplete="off" value={String(custom.columns)} onChange={(value) => setCustom((current) => ({ ...current, columns: Number(value) }))} />
+                              <TextField label="Rows" type="number" autoComplete="off" value={String(custom.rows)} onChange={(value) => setCustom((current) => ({ ...current, rows: Number(value) }))} />
+                            </FormLayout.Group>
+                            <FormLayout.Group>
+                              <TextField label="Horizontal gap" type="number" autoComplete="off" value={String(custom.gapX)} onChange={(value) => setCustom((current) => ({ ...current, gapX: Number(value) }))} />
+                              <TextField label="Vertical gap" type="number" autoComplete="off" value={String(custom.gapY)} onChange={(value) => setCustom((current) => ({ ...current, gapY: Number(value) }))} />
+                            </FormLayout.Group>
+                          </FormLayout>
+                        ) : null}
+                        <Checkbox label="Title" checked={design.showTitle} onChange={(checked) => setDesign((current) => ({ ...current, showTitle: checked }))} />
+                        <Checkbox label="Variant" checked={design.showVariant} onChange={(checked) => setDesign((current) => ({ ...current, showVariant: checked }))} />
+                        <Checkbox label="SKU" checked={design.showSku} onChange={(checked) => setDesign((current) => ({ ...current, showSku: checked }))} />
+                        <Checkbox label="Price" checked={design.showPrice} onChange={(checked) => setDesign((current) => ({ ...current, showPrice: checked }))} />
+                        <Checkbox label="Compare-at price" checked={design.showCompareAt} onChange={(checked) => setDesign((current) => ({ ...current, showCompareAt: checked }))} />
+                        <Checkbox label="Barcode" checked={design.showBarcode} onChange={(checked) => setDesign((current) => ({ ...current, showBarcode: checked }))} />
+                        <Checkbox label="Human-readable barcode text" checked={design.showBarcodeText} onChange={(checked) => setDesign((current) => ({ ...current, showBarcodeText: checked }))} />
+                        <TextField
+                          label="Font size"
+                          type="number"
+                          autoComplete="off"
+                          value={String(design.fontSize)}
+                          onChange={(value) => setDesign((current) => ({ ...current, fontSize: Number(value) || 8 }))}
+                        />
+                        <Select
+                          label="Barcode format"
+                          options={[
+                            { label: "CODE128", value: "code128" },
+                            { label: "EAN-13", value: "ean13" },
+                            { label: "UPC-A", value: "upca" },
+                          ]}
+                          value={design.barcodeFormat}
+                          onChange={(value) => setDesign((current) => ({ ...current, barcodeFormat: value as BarcodeFormat }))}
+                        />
+                        <LabelPreview
+                          variant={previewVariant}
+                          design={design}
+                          currency={data?.shop.currency ?? "USD"}
+                          widthIn={layout?.labelWidthIn ?? 2.625}
+                          heightIn={layout?.labelHeightIn ?? 1}
+                        />
+                        <Text as="p" tone="subdued">
+                          Print the PDF at 100% scale. Turn off fit-to-page so the millimetre layout stays exact.
+                        </Text>
+                      </BlockStack>
+                    </Card>
+
+                    {layout && layout.kind === "sheet" ? (
+                      <Card>
+                        <BlockStack gap="300">
+                          <Text as="h2" variant="headingMd">
+                            Start at sticker {startAt}
+                          </Text>
+                          <Text as="p" tone="subdued">
+                            Click the first unused sticker on a partial sheet. Earlier positions stay blank.
+                          </Text>
+                          <SheetPicker columns={layout.columns} rows={layout.rows} startAt={startAt} onChange={setStartAt} />
+                        </BlockStack>
+                      </Card>
+                    ) : null}
+                  </BlockStack>
+                </Layout.Section>
+              </Layout>
+            ) : null}
+
+            {view === "barcodes" ? (
+              <Card>
+                <BlockStack gap="300">
+                  <Text as="h2" variant="headingMd">
+                    Generate missing barcodes
+                  </Text>
+                  <Text as="p">
+                    {missing.length} variants have no barcode. Existing barcodes stay unchanged unless you opt in to overwrite them. A catalog-wide duplicate check runs after every generation.
+                  </Text>
+                  <Select
+                    label="Format"
+                    options={[
+                      { label: "EAN-13", value: "ean13" },
+                      { label: "UPC-A", value: "upca" },
+                      { label: "CODE128 from SKU", value: "code128" },
+                    ]}
+                    value={genFormat}
+                    onChange={(value) => setGenFormat(value as BarcodeFormat)}
+                  />
+                  <Checkbox label="Overwrite existing barcodes" checked={overwrite} onChange={setOverwrite} />
+                  <Button variant="primary" onClick={generateBarcodes} loading={busy}>
+                    Generate for selected, or all missing
+                  </Button>
+                  {data?.duplicates.map((group) => (
+                    <Banner key={group.barcode} tone="warning" title={`Duplicate ${group.barcode}`}>
+                      <p>{group.variants.map((variant) => `${variant.productTitle} ${variant.variantTitle} (${variant.sku})`).join(" · ")}</p>
+                    </Banner>
+                  ))}
+                </BlockStack>
+              </Card>
+            ) : null}
+
+            {view === "templates" ? (
+              <Card>
+                <BlockStack gap="300">
+                  <Text as="h2" variant="headingMd">
+                    Saved templates
+                  </Text>
+                  <InlineStack gap="200">
+                    <Box minWidth="220px">
+                      <TextField label="Template name" value={templateName} onChange={setTemplateName} autoComplete="off" />
+                    </Box>
+                    <Button variant="primary" onClick={saveTemplate}>
+                      Save current design
+                    </Button>
+                  </InlineStack>
+                  {(data?.templates ?? []).map((template) => (
+                    <InlineStack key={template.id} align="space-between" blockAlign="center">
+                      <Text as="span">
+                        {template.name} {template.isDefault ? "· Default" : ""}
+                      </Text>
+                      <InlineStack gap="200">
+                        <Button onClick={() => {
+                          setDesign({ ...DEFAULT_DESIGN, ...template.config });
+                          if (template.config.presetId) setPresetId(template.config.presetId);
+                          setView("print");
+                        }}>
+                          Use
+                        </Button>
+                        <Button onClick={() => templateAction(template.id, "default")}>Set default</Button>
+                        <Button onClick={() => templateAction(template.id, "duplicate")}>Duplicate</Button>
+                        <Button
+                          onClick={() => {
+                            const name = window.prompt("Rename template", template.name);
+                            if (name) renameTemplate(template.id, name);
+                          }}
+                        >
+                          Rename
+                        </Button>
+                        <Button tone="critical" onClick={() => templateAction(template.id, "delete")}>
+                          Delete
+                        </Button>
+                      </InlineStack>
+                    </InlineStack>
+                  ))}
+                </BlockStack>
+              </Card>
+            ) : null}
+
+            {view === "plan" && data ? (
+              <Card>
+                <BlockStack gap="300">
+                  <Text as="h2" variant="headingMd">
+                    {data.usage.yearMonth} usage
+                  </Text>
+                  <Text as="p">
+                    {data.usage.labelsPrinted} labels printed
+                    {data.usage.limit == null ? " · unlimited on this plan" : ` of ${data.usage.limit} on ${data.plan}`}.
+                  </Text>
+                  <Text as="p">Free: 200 labels/mo. Pro: $9/mo, unlimited labels, purchase orders, and CSV. Plus: $19/mo, multiple templates and staff.</Text>
+                  {data.mode === "demo" ? (
+                    <InlineStack gap="200">
+                      <Button onClick={() => setDemoPlan("free", false)}>Preview Free limits</Button>
+                      <Button onClick={() => setDemoPlan("pro", false)}>Preview Pro</Button>
+                      <Button onClick={() => setDemoPlan("plus", false)}>Preview Plus</Button>
+                      <Button onClick={() => setDemoPlan(data.plan, true)}>Unlock demo features</Button>
+                    </InlineStack>
+                  ) : (
+                    <Text as="p" tone="subdued">
+                      Live stores use Shopify Managed Pricing. The current plan is read from the store record after billing is connected.
+                    </Text>
+                  )}
+                </BlockStack>
+              </Card>
+            ) : null}
+
+            {view === "connect" ? (
+              <Card>
+                <BlockStack gap="300">
+                  <Text as="h2" variant="headingMd">
+                    Connect to Shopify
+                  </Text>
+                  <Text as="p">
+                    The app runs on the sample store until SHOPIFY_API_KEY and SHOPIFY_API_SECRET are set. Do not paste a store password here. Connection uses Shopify OAuth.
+                  </Text>
+                  <Text as="p">1. Create the app in the Shopify Partner Dashboard.</Text>
+                  <Text as="p">2. Set the app URL and redirect URL to this app, with callback path /api/auth/callback.</Text>
+                  <Text as="p">3. Grant read_products, write_products, read_inventory, read_locations, read_inventory_transfers, and read_inventory_purchase_orders.</Text>
+                  <Text as="p">4. Set SHOPIFY_API_KEY, SHOPIFY_API_SECRET, SHOPIFY_APP_URL, and DATABASE_URL.</Text>
+                  <Button variant="primary" onClick={() => setConnectOpen(true)}>
+                    Connect a store
+                  </Button>
+                </BlockStack>
+              </Card>
+            ) : null}
+          </BlockStack>
+        </Page>
+        <Modal
+          open={connectOpen}
+          onClose={() => setConnectOpen(false)}
+          title="Connect to Shopify"
+          primaryAction={{
+            content: "Continue to Shopify",
+            onAction: () => {
+              window.location.href = `/api/auth?shop=${encodeURIComponent(shopDomain.trim().toLowerCase())}`;
+            },
+          }}
+          secondaryActions={[{ content: "Cancel", onAction: () => setConnectOpen(false) }]}
+        >
+          <Modal.Section>
+            <BlockStack gap="300">
+              <Text as="p">
+                {data?.shopifyConfigured
+                  ? "Enter the myshopify.com domain. Shopify will ask the merchant to approve the app."
+                  : "Shopify credentials are not set yet, so this stays on the demo store. Add SHOPIFY_API_KEY, SHOPIFY_API_SECRET, and SHOPIFY_APP_URL, then try again."}
+              </Text>
+              <TextField label="Shop domain" value={shopDomain} onChange={setShopDomain} autoComplete="off" placeholder="northline-supply.myshopify.com" />
+            </BlockStack>
+          </Modal.Section>
+        </Modal>
+        {toast ? <Toast content={toast} onDismiss={() => setToast(null)} /> : null}
+      </Frame>
+    </AppProvider>
+  );
+}
