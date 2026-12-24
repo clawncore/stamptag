@@ -1,12 +1,16 @@
 import { prisma } from "@/lib/db";
 import { badRequest, json } from "@/lib/http";
-import { getShopContext } from "@/lib/shop-context";
+import { featureAllowed, getShopContext } from "@/lib/shop-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const shop = await getShopContext();
+  if (shop.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
+  if (!featureAllowed(shop, "templates")) {
+    return json({ error: "Saved templates are included on Pro and Plus.", upgrade: true }, 402);
+  }
   const { id } = await context.params;
   const body = (await request.json().catch(() => null)) as {
     name?: string;
@@ -36,6 +40,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
   const shop = await getShopContext();
+  if (shop.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
+  if (!featureAllowed(shop, "templates")) {
+    return json({ error: "Saved templates are included on Pro and Plus.", upgrade: true }, 402);
+  }
   const { id } = await context.params;
   const db = await prisma();
   const existing = await db.labelTemplate.findFirst({ where: { id, shopId: shop.shopId } });

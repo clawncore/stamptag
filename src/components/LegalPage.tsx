@@ -14,7 +14,8 @@ export function LegalPage({
     <div className="legal-shell">
       <header className="legal-header">
         <a href="/" className="legal-brand">
-          StockTag
+          <img src="/tagstack-icon.png" alt="" width={32} height={32} />
+          TagStack
         </a>
         <nav>
           <a href="/help">How to Use</a>

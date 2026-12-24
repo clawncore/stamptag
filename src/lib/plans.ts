@@ -111,6 +111,7 @@ export function remainingLabels(plan: PlanId, used: number): number | null {
 export function usageLabel(plan: PlanId, used: number): string {
   const limit = PLANS[plan].monthlyLabels;
   if (limit == null) return `${used} labels printed this month`;
+  if (used > limit) return `${used} labels printed this month · Free limit ${limit}`;
   return `${used} / ${limit} labels printed this month`;
 }
 

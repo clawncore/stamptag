@@ -34,6 +34,21 @@ describe("Avery start-offset maths", () => {
     expect(pageCountFor(3, 29, sheet)).toBe(2);
   });
 
+  it("rolls a 200-label job onto later pages from sticker 1, 15, and 30", () => {
+    expect(pageCountFor(200, 1, sheet)).toBe(7);
+    const from15 = placeLabels(200, 15, sheet);
+    expect(from15[0].slot).toBe(15);
+    expect(from15[15].slot).toBe(30);
+    expect(from15[16].pageIndex).toBe(1);
+    expect(from15[16].slot).toBe(1);
+    expect(pageCountFor(200, 15, sheet)).toBe(8);
+    const from30 = placeLabels(200, 30, sheet);
+    expect(from30[0].slot).toBe(30);
+    expect(from30[1].pageIndex).toBe(1);
+    expect(from30[1].slot).toBe(1);
+    expect(pageCountFor(200, 30, sheet)).toBe(8);
+  });
+
   it("uses the 80-up 5167 grid", () => {
     const tiny = getPreset("avery-5167")!;
     expect(labelsPerPage(tiny)).toBe(80);
@@ -96,6 +111,18 @@ describe("CSV parsing", () => {
     expect(parsed.rows).toHaveLength(0);
     expect(parsed.errors[0]?.message).toMatch(/whole number/);
   });
+
+  it("skips empty lines and rejects zero, negative, and unmatched quoted keys", () => {
+    const parsed = parseLabelCsv('SKU,quantity\n\nHLS-L,2\n"Harbor Linen Shirt",1\nMISSING-SKU,1\nHLS-S,0\nHLS-M,-3\n');
+    expect(parsed.rows.map((row) => row.key)).toEqual(["HLS-L", "Harbor Linen Shirt", "MISSING-SKU"]);
+    expect(parsed.errors.map((error) => error.message)).toEqual([
+      "Quantity must be at least 1",
+      'Quantity must be a whole number, got "-3"',
+    ]);
+    const matched = matchCsvRows(parsed.rows, demoVariants(), parsed.errors);
+    expect(matched.matched.map((row) => row.sku)).toEqual(["HLS-L"]);
+    expect(matched.unmatched.map((row) => row.key)).toEqual(["Harbor Linen Shirt", "MISSING-SKU"]);
+  });
 });
 
 describe("plan usage", () => {
@@ -104,6 +131,7 @@ describe("plan usage", () => {
     expect(remainingLabels("free", 200)).toBe(0);
     expect(remainingLabels("pro", 500)).toBeNull();
     expect(usageLabel("free", 12)).toBe("12 / 200 labels printed this month");
+    expect(usageLabel("free", 413)).toBe("413 labels printed this month · Free limit 200");
   });
 
   it("gates Pro and Plus features and builds the Managed Pricing URL", () => {
@@ -112,8 +140,8 @@ describe("plan usage", () => {
     expect(planAllows("pro", "compareAt")).toBe(true);
     expect(planAllows("pro", "customDimensions")).toBe(false);
     expect(planAllows("plus", "logo")).toBe(true);
-    expect(managedPricingUrl("northline", "stocktag")).toBe(
-      "https://admin.shopify.com/store/northline/charges/stocktag/pricing_plans",
+    expect(managedPricingUrl("northline", "tagstack")).toBe(
+      "https://admin.shopify.com/store/northline/charges/tagstack/pricing_plans",
     );
     expect(currentYearMonth(new Date("2026-12-24T00:00:00Z"))).toBe("2026-12");
     expect(currentYearMonth(new Date("2027-01-01T00:00:00Z"))).toBe("2027-01");
@@ -124,7 +152,7 @@ describe("support and compliance helpers", () => {
   it("defaults the support email and accepts a configured address", () => {
     const previous = process.env.SUPPORT_EMAIL;
     delete process.env.SUPPORT_EMAIL;
-    expect(supportEmail()).toBe("support@stocktag.app");
+    expect(supportEmail()).toBe("support@tagstack.app");
     process.env.SUPPORT_EMAIL = "help@example.com";
     expect(supportEmail()).toBe("help@example.com");
     if (previous == null) delete process.env.SUPPORT_EMAIL;

@@ -11,7 +11,7 @@ export function shopifyAppUrl(): string {
 }
 
 export function shopifyAppHandle(): string {
-  return process.env.SHOPIFY_APP_HANDLE?.trim() || "stocktag";
+  return process.env.SHOPIFY_APP_HANDLE?.trim() || "tagstack";
 }
 
 export function shopifyScopes(): string {

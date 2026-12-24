@@ -101,6 +101,10 @@ export function parseLabelCsv(text: string): CsvParseResult {
       continue;
     }
     const quantity = Number(quantityRaw);
+    if (quantity < 1) {
+      errors.push({ line, message: "Quantity must be at least 1" });
+      continue;
+    }
     if (quantity > 500) {
       errors.push({ line, message: "Quantity cannot exceed 500 on one row" });
       continue;

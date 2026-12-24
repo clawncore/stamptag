@@ -123,6 +123,7 @@ export function LabelApp() {
   const [overwrite, setOverwrite] = useState(false);
   const [genFormat, setGenFormat] = useState<BarcodeFormat>("ean13");
   const [templateName, setTemplateName] = useState("Shelf tag");
+  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [connectOpen, setConnectOpen] = useState(false);
   const [shopDomain, setShopDomain] = useState("");
   const [busy, setBusy] = useState(false);
@@ -172,6 +173,10 @@ export function LabelApp() {
   useEffect(() => {
     refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Load failed"));
   }, [refresh]);
+
+  useEffect(() => {
+    setError(null);
+  }, [view]);
 
   useEffect(() => {
     if (!data?.features.purchaseOrders) return;
@@ -265,7 +270,9 @@ export function LabelApp() {
         return next;
       });
       const unmatched = (payload.unmatched ?? []).map((row: { key: string }) => row.key).join(", ");
-      const errors = (payload.errors ?? []).map((row: { message: string }) => row.message).join(" ");
+      const errors = (payload.errors ?? [])
+        .map((row: { line?: number; message: string }) => (row.line ? `Line ${row.line}: ${row.message}` : row.message))
+        .join(" ");
       setCsvResult(
         `${payload.matched?.length ?? 0} matched. ${payload.unmatched?.length ?? 0} unmatched${unmatched ? `: ${unmatched}` : ""}.${errors ? ` ${errors}` : ""}`,
       );
@@ -320,6 +327,10 @@ export function LabelApp() {
       .filter(([, on]) => on)
       .map(([id]) => id);
     const targets = variantIds.length ? variantIds : missing.map((variant) => variant.id);
+    if (targets.length === 0) {
+      setToast(overwrite ? "Select variants to overwrite, or leave overwrite off." : "Every variant already has a barcode.");
+      return;
+    }
     setBusy(true);
     try {
       const response = await fetch("/api/barcodes/generate", {
@@ -340,23 +351,32 @@ export function LabelApp() {
   }
 
   async function saveTemplate() {
-    const response = await fetch("/api/templates", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: templateName, config: { ...design, presetId }, isDefault: true }),
-    });
+    const config = { ...design, presetId };
+    const response = editingTemplateId
+      ? await fetch(`/api/templates/${editingTemplateId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: templateName, config }),
+        })
+      : await fetch("/api/templates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: templateName, config, isDefault: true }),
+        });
     const payload = await response.json();
     if (!response.ok) {
       setError(payload.error ?? "Could not save template");
       return;
     }
-    setToast("Template saved");
+    setEditingTemplateId(null);
+    setToast(editingTemplateId ? "Template updated" : "Template saved");
     await refresh();
   }
 
   async function templateAction(id: string, action: "default" | "duplicate" | "delete", name?: string) {
     if (action === "delete") {
       await fetch(`/api/templates/${id}`, { method: "DELETE" });
+      if (editingTemplateId === id) setEditingTemplateId(null);
     } else if (action === "duplicate") {
       const response = await fetch("/api/templates", {
         method: "POST",
@@ -418,6 +438,10 @@ export function LabelApp() {
 
   const navigation = (
     <Navigation location="/">
+      <div className="nav-brand">
+        <img src="/tagstack-icon.png" alt="" width={32} height={32} />
+        <span>TagStack</span>
+      </div>
       <Navigation.Section
         items={[
           { label: "Print labels", icon: PrintIcon, selected: view === "print", onClick: () => { setView("print"); setMobileNav(false); } },
@@ -446,7 +470,7 @@ export function LabelApp() {
       >
         <Page
           fullWidth
-          title="StockTag"
+          title="TagStack"
           subtitle={
             data
               ? `Barcode & Price-Tag Labels · ${data.mode === "demo" ? "Sample store" : data.mode === "setup" ? "Connect a store" : data.shop.domain}`
@@ -460,16 +484,19 @@ export function LabelApp() {
         >
           <div className={view === "print" ? "print-view" : undefined}>
           <BlockStack gap="400">
+            <div className="page-brand">
+              <img src="/tagstack-icon.png" alt="TagStack" width={32} height={32} />
+            </div>
             {data?.mode === "demo" ? (
               <Banner tone="info" title="Sample store is ready">
                 <p>
-                  Northline Supply sample products are loaded for testing. This sample catalog is hidden after Shopify credentials are set and a store installs StockTag.
+                  Northline Supply sample products are loaded for testing. This sample catalog is hidden after Shopify credentials are set and a store installs TagStack.
                 </p>
               </Banner>
             ) : null}
             {data?.mode === "setup" ? (
               <Banner tone="warning" title="Connect a Shopify store">
-                <p>Shopify credentials are set. Sample products stay hidden until a store installs StockTag.</p>
+                <p>Shopify credentials are set. Sample products stay hidden until a store installs TagStack.</p>
               </Banner>
             ) : null}
             {limitBanner ? (
@@ -769,7 +796,11 @@ export function LabelApp() {
                       <TextField label="Template name" value={templateName} onChange={setTemplateName} autoComplete="off" />
                     </Box>
                     <Button variant="primary" onClick={saveTemplate} disabled={!data?.features.templates}>
-                      {data?.features.templates ? "Save current design" : "Saved templates need Pro"}
+                      {!data?.features.templates
+                        ? "Saved templates need Pro"
+                        : editingTemplateId
+                          ? "Update template"
+                          : "Save current design"}
                     </Button>
                   </InlineStack>
                   {(data?.templates ?? []).map((template) => (
@@ -784,6 +815,15 @@ export function LabelApp() {
                           setView("print");
                         }}>
                           Use
+                        </Button>
+                        <Button onClick={() => {
+                          setDesign({ ...DEFAULT_DESIGN, ...template.config });
+                          if (template.config.presetId) setPresetId(template.config.presetId);
+                          setTemplateName(template.name);
+                          setEditingTemplateId(template.id);
+                          setToast("Template loaded. Change the design, then save to update it.");
+                        }}>
+                          Edit
                         </Button>
                         <Button onClick={() => templateAction(template.id, "default")}>Set default</Button>
                         <Button onClick={() => templateAction(template.id, "duplicate")}>Duplicate</Button>
