@@ -8,8 +8,9 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const context = await getShopContext();
+  if (context.mode === "setup") return json({ orders: [] });
   if (!featureAllowed(context, "purchaseOrders")) {
-    return json({ error: "Purchase orders and transfers are included on Pro and Plus.", orders: [] }, 402);
+    return json({ error: "Purchase orders and transfers are unavailable on this plan.", orders: [], upgrade: true }, 402);
   }
   if (context.mode === "shopify" && context.accessToken) {
     const [orders, transfers] = await Promise.all([
@@ -18,6 +19,7 @@ export async function GET() {
     ]);
     return json({ orders: [...orders, ...transfers] });
   }
+  if (context.mode !== "demo") return json({ orders: [] });
   const orders = [...DEMO_PURCHASE_ORDERS, ...DEMO_TRANSFERS].map(({ lines: _lines, ...summary }) => summary);
   return json({ orders });
 }

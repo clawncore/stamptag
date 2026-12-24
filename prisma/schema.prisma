@@ -17,6 +17,8 @@ model Shop {
   plan        String   @default("free")
   accessToken String?
   currency    String   @default("USD")
+  logoData    String?
+  logoMime    String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

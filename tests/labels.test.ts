@@ -8,6 +8,7 @@ import { getPreset, labelsPerPage } from "../src/lib/presets";
 import { pageCountFor, placeLabels } from "../src/lib/sheet-layout";
 import { inchesToPt } from "../src/lib/units";
 import { DEFAULT_DESIGN } from "../src/lib/types";
+import { currentYearMonth, managedPricingUrl, planAllows, remainingLabels, usageLabel } from "../src/lib/plans";
 
 describe("Avery start-offset maths", () => {
   const sheet = getPreset("avery-5160")!;
@@ -91,6 +92,28 @@ describe("CSV parsing", () => {
     const parsed = parseLabelCsv("barcode,quantity\n012345678905,two\n");
     expect(parsed.rows).toHaveLength(0);
     expect(parsed.errors[0]?.message).toMatch(/whole number/);
+  });
+});
+
+describe("plan usage", () => {
+  it("caps Free at 200 labels and leaves paid plans unlimited", () => {
+    expect(remainingLabels("free", 40)).toBe(160);
+    expect(remainingLabels("free", 200)).toBe(0);
+    expect(remainingLabels("pro", 500)).toBeNull();
+    expect(usageLabel("free", 12)).toBe("12 / 200 labels printed this month");
+  });
+
+  it("gates Pro and Plus features and builds the Managed Pricing URL", () => {
+    expect(planAllows("free", "purchaseOrders")).toBe(true);
+    expect(planAllows("free", "csv")).toBe(false);
+    expect(planAllows("pro", "compareAt")).toBe(true);
+    expect(planAllows("pro", "customDimensions")).toBe(false);
+    expect(planAllows("plus", "logo")).toBe(true);
+    expect(managedPricingUrl("northline", "stocktag")).toBe(
+      "https://admin.shopify.com/store/northline/charges/stocktag/pricing_plans",
+    );
+    expect(currentYearMonth(new Date("2026-12-24T00:00:00Z"))).toBe("2026-12");
+    expect(currentYearMonth(new Date("2027-01-01T00:00:00Z"))).toBe("2027-01");
   });
 });
 

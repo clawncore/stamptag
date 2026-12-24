@@ -31,9 +31,13 @@ export async function POST(request: Request) {
     duplicateOf?: string;
   } | null;
   const db = await prisma();
+  if (context.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
+  if (!featureAllowed(context, "templates")) {
+    return json({ error: "Saved templates are included on Pro and Plus.", upgrade: true }, 402);
+  }
   const existing = await db.labelTemplate.count({ where: { shopId: context.shopId } });
   if (existing >= 1 && !featureAllowed(context, "multiTemplate")) {
-    return json({ error: "Saving more than one template is included on Plus." }, 402);
+    return json({ error: "Multi-location and team templates are included on Plus.", upgrade: true }, 402);
   }
   if (existing >= 40) return badRequest("A store can save at most 40 templates");
 

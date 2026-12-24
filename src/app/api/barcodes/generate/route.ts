@@ -22,6 +22,7 @@ export async function POST(request: Request) {
   }
 
   const context = await getShopContext();
+  if (context.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
   const catalog = await loadCatalog(context);
   const plan = planBarcodeGeneration(catalog, {
     variantIds: body.variantIds,

@@ -57,14 +57,31 @@ type Template = {
   config: LabelDesign & { presetId?: string };
 };
 
+type PlanCard = {
+  id: PlanId;
+  name: string;
+  priceLabel: string;
+  features: string[];
+};
+
 type Bootstrap = {
-  mode: "demo" | "shopify";
+  mode: "demo" | "shopify" | "setup";
   shopifyConfigured: boolean;
   shop: { name: string; domain: string; currency: string };
   plan: PlanId;
-  demoUnlock: boolean;
-  usage: { yearMonth: string; labelsPrinted: number; remaining: number | null; limit: number | null };
-  features: { purchaseOrders: boolean; csv: boolean; multiTemplate: boolean };
+  plans: Record<PlanId, PlanCard>;
+  usage: { yearMonth: string; labelsPrinted: number; remaining: number | null; limit: number | null; label: string };
+  features: {
+    purchaseOrders: boolean;
+    csv: boolean;
+    templates: boolean;
+    compareAt: boolean;
+    customDimensions: boolean;
+    logo: boolean;
+    multiTemplate: boolean;
+  };
+  hasLogo: boolean;
+  pricingUrl: string | null;
   presets: LabelPreset[];
   collections: Array<{ id: string; title: string }>;
   catalog: CatalogVariant[];
@@ -108,6 +125,8 @@ export function LabelApp() {
   const [shopDomain, setShopDomain] = useState("");
   const [busy, setBusy] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+  const [limitBanner, setLimitBanner] = useState<string | null>(null);
+  const [limitTitle, setLimitTitle] = useState("Upgrade to continue");
   const [custom, setCustom] = useState({
     unit: "in" as Unit,
     labelWidth: 2.625,
@@ -122,13 +141,22 @@ export function LabelApp() {
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/bootstrap");
-    if (!response.ok) throw new Error("Could not load the label printer");
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(payload?.error || "Could not load the label printer");
+    }
     const payload = (await response.json()) as Bootstrap;
     setData(payload);
     const defaults = payload.templates.find((template) => template.isDefault);
     if (defaults?.config) {
-      setDesign({ ...DEFAULT_DESIGN, ...defaults.config });
+      setDesign({
+        ...DEFAULT_DESIGN,
+        ...defaults.config,
+        showCompareAt: payload.features.compareAt ? defaults.config.showCompareAt : false,
+      });
       if (defaults.config.presetId) setPresetId(defaults.config.presetId);
+    } else if (!payload.features.compareAt) {
+      setDesign((current) => ({ ...current, showCompareAt: false }));
     }
     setQuantities((current) => {
       const next = { ...current };
@@ -251,9 +279,16 @@ export function LabelApp() {
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({ error: "Print failed" }));
-        setError(payload.error ?? "Print failed");
+        if (payload.upgrade) {
+          setLimitTitle(payload.remaining != null ? "Monthly label limit reached" : "Upgrade to continue");
+          setLimitBanner(payload.error ?? "This plan cannot print that job.");
+          setError(null);
+        } else {
+          setError(payload.error ?? "Print failed");
+        }
         return;
       }
+      setLimitBanner(null);
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -337,12 +372,35 @@ export function LabelApp() {
     await refresh();
   }
 
-  async function setDemoPlan(plan: PlanId, demoUnlock: boolean) {
+  async function setDemoPlan(plan: PlanId) {
     await fetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan, demoUnlock }),
+      body: JSON.stringify({ plan }),
     });
+    setLimitBanner(null);
+    await refresh();
+  }
+
+  function managePlan() {
+    if (data?.mode === "shopify" && data.pricingUrl) {
+      window.open(data.pricingUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    setView("plan");
+  }
+
+  async function uploadLogo(file: File | undefined) {
+    if (!file) return;
+    const form = new FormData();
+    form.set("file", file);
+    const response = await fetch("/api/logo", { method: "POST", body: form });
+    const payload = await response.json().catch(() => ({ error: "Logo upload failed" }));
+    if (!response.ok) {
+      setError(payload.error ?? "Logo upload failed");
+      return;
+    }
+    setToast("Logo saved");
     await refresh();
   }
 
@@ -353,7 +411,7 @@ export function LabelApp() {
           { label: "Print labels", icon: PrintIcon, selected: view === "print", onClick: () => { setView("print"); setMobileNav(false); } },
           { label: "Barcodes", icon: BarcodeIcon, selected: view === "barcodes", onClick: () => { setView("barcodes"); setMobileNav(false); } },
           { label: "Templates", icon: NoteIcon, selected: view === "templates", onClick: () => { setView("templates"); setMobileNav(false); } },
-          { label: "Plan usage", icon: PlanIcon, selected: view === "plan", onClick: () => { setView("plan"); setMobileNav(false); } },
+          { label: "Plans & Usage", icon: PlanIcon, selected: view === "plan", onClick: () => { setView("plan"); setMobileNav(false); } },
           { label: "Connect Shopify", icon: ConnectIcon, selected: view === "connect", onClick: () => { setView("connect"); setMobileNav(false); } },
         ]}
       />
@@ -374,8 +432,13 @@ export function LabelApp() {
         }
       >
         <Page
-          title="Barcode Label Printer"
-          subtitle={data ? `${data.shop.name} · ${data.mode === "demo" ? "Demo store" : data.shop.domain}` : "Loading"}
+          fullWidth
+          title="StockTag"
+          subtitle={
+            data
+              ? `Barcode & Price-Tag Labels · ${data.mode === "demo" ? "Sample store" : data.mode === "setup" ? "Connect a store" : data.shop.domain}`
+              : "Barcode & Price-Tag Labels"
+          }
           primaryAction={
             view === "print"
               ? { content: busy ? "Preparing PDF…" : `Print ${labelCount} labels`, onAction: printPdf, disabled: busy || labelCount === 0 }
@@ -384,10 +447,30 @@ export function LabelApp() {
         >
           <BlockStack gap="400">
             {data?.mode === "demo" ? (
-              <Banner tone="info" title="Demo store is ready">
+              <Banner tone="info" title="Sample store is ready">
                 <p>
-                  Sample products, a duplicate barcode, and two purchase orders are loaded. Print a PDF now. Connect a live store when Shopify credentials are set.
+                  Northline Supply sample products are loaded for testing. This sample catalog is hidden after Shopify credentials are set and a store installs StockTag.
                 </p>
+              </Banner>
+            ) : null}
+            {data?.mode === "setup" ? (
+              <Banner tone="warning" title="Connect a Shopify store">
+                <p>Shopify credentials are set. Sample products stay hidden until a store installs StockTag.</p>
+              </Banner>
+            ) : null}
+            {limitBanner ? (
+              <Banner
+                tone="warning"
+                title={limitTitle}
+                action={{ content: "Upgrade plan", onAction: managePlan }}
+                onDismiss={() => setLimitBanner(null)}
+              >
+                <p>{limitBanner} Your current selection is unchanged.</p>
+              </Banner>
+            ) : null}
+            {data && data.usage.remaining === 0 ? (
+              <Banner tone="warning" title={data.usage.label} action={{ content: "Upgrade plan", onAction: managePlan }}>
+                <p>The Free plan includes 200 labels this month. Upgrade to print more. Your selection stays as it is.</p>
               </Banner>
             ) : null}
             {data?.duplicates.length ? (
@@ -406,9 +489,9 @@ export function LabelApp() {
               </Banner>
             ) : null}
 
-            {view === "print" ? (
-              <Layout>
-                <Layout.Section>
+            {view === "print" && data?.mode !== "setup" ? (
+              <div className="print-layout">
+                <div className="print-main">
                   <BlockStack gap="400">
                     <Card>
                       <BlockStack gap="300">
@@ -430,7 +513,7 @@ export function LabelApp() {
                           <Box minWidth="220px">
                             <Select
                               label="Purchase order or transfer"
-                              options={[{ label: data?.features.purchaseOrders ? "Select an order" : "Pro plan required", value: "" }, ...orders.map((order) => ({ label: `${order.name} · ${order.supplierName}`, value: order.id }))]}
+                              options={[{ label: "Select an order", value: "" }, ...orders.map((order) => ({ label: `${order.name} · ${order.supplierName}`, value: order.id }))]}
                               value={orderId}
                               onChange={loadOrder}
                               disabled={!data?.features.purchaseOrders}
@@ -494,7 +577,7 @@ export function LabelApp() {
                         <TextField label="CSV" value={csvText} onChange={setCsvText} multiline={5} autoComplete="off" />
                         <InlineStack gap="200">
                           <Button onClick={uploadCsv} disabled={busy || !data?.features.csv}>
-                            Load CSV
+                            {data?.features.csv ? "Load CSV" : "Load CSV (Pro)"}
                           </Button>
                           <Button
                             onClick={() => {
@@ -514,9 +597,9 @@ export function LabelApp() {
                       </BlockStack>
                     </Card>
                   </BlockStack>
-                </Layout.Section>
+                </div>
 
-                <Layout.Section variant="oneThird">
+                <div className="designer-panel">
                   <BlockStack gap="400">
                     <Card>
                       <BlockStack gap="300">
@@ -527,10 +610,15 @@ export function LabelApp() {
                           label="Label stock"
                           options={[
                             ...(data?.presets ?? []).map((item) => ({ label: `${item.name} · ${item.description}`, value: item.id })),
-                            { label: "Custom dimensions", value: "custom" },
+                            { label: data?.features.customDimensions ? "Custom dimensions" : "Custom dimensions (Plus)", value: "custom" },
                           ]}
                           value={presetId}
                           onChange={(value) => {
+                            if (value === "custom" && !data?.features.customDimensions) {
+                              setLimitTitle("Upgrade to continue");
+                              setLimitBanner("Custom dimensions are included on Plus.");
+                              return;
+                            }
                             setPresetId(value);
                             setStartAt(1);
                           }}
@@ -568,7 +656,12 @@ export function LabelApp() {
                         <Checkbox label="Variant" checked={design.showVariant} onChange={(checked) => setDesign((current) => ({ ...current, showVariant: checked }))} />
                         <Checkbox label="SKU" checked={design.showSku} onChange={(checked) => setDesign((current) => ({ ...current, showSku: checked }))} />
                         <Checkbox label="Price" checked={design.showPrice} onChange={(checked) => setDesign((current) => ({ ...current, showPrice: checked }))} />
-                        <Checkbox label="Compare-at price" checked={design.showCompareAt} onChange={(checked) => setDesign((current) => ({ ...current, showCompareAt: checked }))} />
+                        <Checkbox
+                          label={data?.features.compareAt ? "Compare-at price" : "Compare-at price (Pro)"}
+                          checked={Boolean(data?.features.compareAt && design.showCompareAt)}
+                          disabled={!data?.features.compareAt}
+                          onChange={(checked) => setDesign((current) => ({ ...current, showCompareAt: checked }))}
+                        />
                         <Checkbox label="Barcode" checked={design.showBarcode} onChange={(checked) => setDesign((current) => ({ ...current, showBarcode: checked }))} />
                         <Checkbox label="Human-readable barcode text" checked={design.showBarcodeText} onChange={(checked) => setDesign((current) => ({ ...current, showBarcodeText: checked }))} />
                         <TextField
@@ -615,8 +708,8 @@ export function LabelApp() {
                       </Card>
                     ) : null}
                   </BlockStack>
-                </Layout.Section>
-              </Layout>
+                </div>
+              </div>
             ) : null}
 
             {view === "barcodes" ? (
@@ -661,8 +754,8 @@ export function LabelApp() {
                     <Box minWidth="220px">
                       <TextField label="Template name" value={templateName} onChange={setTemplateName} autoComplete="off" />
                     </Box>
-                    <Button variant="primary" onClick={saveTemplate}>
-                      Save current design
+                    <Button variant="primary" onClick={saveTemplate} disabled={!data?.features.templates}>
+                      {data?.features.templates ? "Save current design" : "Saved templates need Pro"}
                     </Button>
                   </InlineStack>
                   {(data?.templates ?? []).map((template) => (
@@ -699,30 +792,77 @@ export function LabelApp() {
             ) : null}
 
             {view === "plan" && data ? (
-              <Card>
-                <BlockStack gap="300">
-                  <Text as="h2" variant="headingMd">
-                    {data.usage.yearMonth} usage
-                  </Text>
-                  <Text as="p">
-                    {data.usage.labelsPrinted} labels printed
-                    {data.usage.limit == null ? " · unlimited on this plan" : ` of ${data.usage.limit} on ${data.plan}`}.
-                  </Text>
-                  <Text as="p">Free: 200 labels/mo. Pro: $9/mo, unlimited labels, purchase orders, and CSV. Plus: $19/mo, multiple templates and staff.</Text>
-                  {data.mode === "demo" ? (
-                    <InlineStack gap="200">
-                      <Button onClick={() => setDemoPlan("free", false)}>Preview Free limits</Button>
-                      <Button onClick={() => setDemoPlan("pro", false)}>Preview Pro</Button>
-                      <Button onClick={() => setDemoPlan("plus", false)}>Preview Plus</Button>
-                      <Button onClick={() => setDemoPlan(data.plan, true)}>Unlock demo features</Button>
-                    </InlineStack>
-                  ) : (
-                    <Text as="p" tone="subdued">
-                      Live stores use Shopify Managed Pricing. The current plan is read from the store record after billing is connected.
+              <BlockStack gap="400">
+                <Card>
+                  <BlockStack gap="300">
+                    <Text as="h2" variant="headingMd">
+                      Plans & Usage
                     </Text>
-                  )}
-                </BlockStack>
-              </Card>
+                    <Text as="p" variant="headingLg">
+                      {data.usage.label}
+                    </Text>
+                    <Text as="p" tone="subdued">
+                      Usage is stored for this shop and resets at the start of each month. The counter increases when a printable PDF is generated. Current plan: {data.plans[data.plan]?.name ?? data.plan}.
+                    </Text>
+                    <InlineStack gap="200">
+                      <Button variant="primary" onClick={managePlan}>
+                        {data.mode === "shopify" ? "Manage plan" : "Upgrade / Manage Plan"}
+                      </Button>
+                    </InlineStack>
+                    {data.mode === "demo" ? (
+                      <BlockStack gap="200">
+                        <Text as="p">Demo plan switcher. Choose a plan to test gating and the 200-label Free limit.</Text>
+                        <InlineStack gap="200">
+                          <Button pressed={data.plan === "free"} onClick={() => setDemoPlan("free")}>Free</Button>
+                          <Button pressed={data.plan === "pro"} onClick={() => setDemoPlan("pro")}>Pro</Button>
+                          <Button pressed={data.plan === "plus"} onClick={() => setDemoPlan("plus")}>Plus</Button>
+                        </InlineStack>
+                      </BlockStack>
+                    ) : (
+                      <Text as="p" tone="subdued">
+                        Live stores change plans on Shopify Managed Pricing.
+                      </Text>
+                    )}
+                  </BlockStack>
+                </Card>
+                <div className="plan-grid">
+                  {(["free", "pro", "plus"] as PlanId[]).map((planId) => {
+                    const plan = data.plans[planId];
+                    return (
+                      <Card key={planId}>
+                        <BlockStack gap="200">
+                          <InlineStack align="space-between">
+                            <Text as="h3" variant="headingMd">{plan.name}</Text>
+                            {data.plan === planId ? <Badge tone="success">Current</Badge> : null}
+                          </InlineStack>
+                          <Text as="p" variant="headingLg">{plan.priceLabel}</Text>
+                          {plan.features.map((feature) => (
+                            <Text as="p" key={feature}>{feature}</Text>
+                          ))}
+                        </BlockStack>
+                      </Card>
+                    );
+                  })}
+                </div>
+                {data.features.logo ? (
+                  <Card>
+                    <BlockStack gap="200">
+                      <Text as="h3" variant="headingMd">Logo</Text>
+                      <Text as="p" tone="subdued">PNG or JPEG, up to 200 KB. Printed on Plus labels.</Text>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        onChange={(event) => uploadLogo(event.target.files?.[0])}
+                      />
+                      {data.hasLogo ? (
+                        // Logo is served by this app for the current shop.
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src="/api/logo" alt="Store logo" style={{ maxHeight: 48 }} />
+                      ) : null}
+                    </BlockStack>
+                  </Card>
+                ) : null}
+              </BlockStack>
             ) : null}
 
             {view === "connect" ? (

@@ -7,8 +7,9 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const context = await getShopContext();
+  if (context.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
   if (!featureAllowed(context, "csv")) {
-    return json({ error: "CSV upload is included on Pro and Plus." }, 402);
+    return json({ error: "CSV upload is included on Pro and Plus.", upgrade: true }, 402);
   }
   const contentType = request.headers.get("content-type") ?? "";
   let text = "";

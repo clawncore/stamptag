@@ -16,6 +16,7 @@ export type PrintRequest = {
   startAt: number;
   currency: string;
   items: PrintItem[];
+  logo?: { bytes: Uint8Array; mime: string } | null;
 };
 
 const MAX_LABELS = 2000;
@@ -245,9 +246,16 @@ export async function renderLabelPdf(request: PrintRequest): Promise<Uint8Array>
 
   const pdf = await PDFDocument.create();
   pdf.setTitle("Barcode labels");
-  pdf.setProducer("Barcode Label Printer");
+  pdf.setProducer("StockTag");
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  let logoImage = null;
+  if (request.logo?.bytes?.length) {
+    logoImage =
+      request.logo.mime === "image/png"
+        ? await pdf.embedPng(request.logo.bytes)
+        : await pdf.embedJpg(request.logo.bytes);
+  }
   const pageWidth = inchesToPt(request.layout.pageWidthIn);
   const pageHeight = inchesToPt(request.layout.pageHeightIn);
   const placed = placeLabels(labels.length, request.startAt, request.layout);
@@ -270,6 +278,16 @@ export async function renderLabelPdf(request: PrintRequest): Promise<Uint8Array>
       font,
       fontBold,
     );
+    if (logoImage) {
+      const logoHeight = Math.min(slot.heightPt * 0.22, 14);
+      const logoWidth = (logoImage.width / logoImage.height) * logoHeight;
+      pages[slot.pageIndex].drawImage(logoImage, {
+        x: slot.xPt + slot.widthPt - logoWidth - 3,
+        y: slot.yPt + slot.heightPt - logoHeight - 3,
+        width: logoWidth,
+        height: logoHeight,
+      });
+    }
   }
 
   return pdf.save();

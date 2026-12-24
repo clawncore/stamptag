@@ -1,4 +1,6 @@
 import { API_VERSION } from "./shopify-config";
+import { planFromSubscriptionName } from "./plans";
+import type { PlanId } from "./types";
 import type { CatalogVariant, PurchaseOrderLine, PurchaseOrderSummary } from "./types";
 
 type GraphQlResponse<T> = { data?: T; errors?: Array<{ message: string }> };
@@ -225,6 +227,32 @@ export async function fetchShopifyTransfers(shop: string, token: string): Promis
     kind: "transfer" as const,
     lineCount: 0,
   }));
+}
+
+export async function fetchActivePlan(shop: string, token: string): Promise<PlanId | null> {
+  const data = await adminGraphql<{
+    currentAppInstallation: {
+      activeSubscriptions: Array<{ name: string; status: string }>;
+    } | null;
+  }>(
+    shop,
+    token,
+    `#graphql
+      query ActivePlan {
+        currentAppInstallation {
+          activeSubscriptions { name status }
+        }
+      }
+    `,
+  );
+  const active = (data.currentAppInstallation?.activeSubscriptions ?? []).filter(
+    (subscription) => subscription.status === "ACTIVE",
+  );
+  for (const subscription of active) {
+    const plan = planFromSubscriptionName(subscription.name);
+    if (plan) return plan;
+  }
+  return active.length === 0 ? "free" : null;
 }
 
 export async function writeVariantBarcodes(

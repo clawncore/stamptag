@@ -1,8 +1,9 @@
 import { customLayout, getPreset } from "@/lib/presets";
 import { renderLabelPdf, expandPrintItems } from "@/lib/pdf";
 import { badRequest, json } from "@/lib/http";
-import { addUsage, getShopContext, loadCatalog, usageFor } from "@/lib/shop-context";
-import { PLANS, remainingLabels } from "@/lib/plans";
+import { addUsage, featureAllowed, getShopContext, loadCatalog, usageFor } from "@/lib/shop-context";
+import { PLANS, remainingLabels, usageLabel } from "@/lib/plans";
+import { prisma } from "@/lib/db";
 import { DEFAULT_DESIGN, type LabelDesign, type Unit } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -31,6 +32,9 @@ export async function POST(request: Request) {
   if (!body?.quantities) return badRequest("Choose quantities to print");
 
   const context = await getShopContext();
+  if (context.mode === "setup") {
+    return json({ error: "Connect a Shopify store before printing." }, 409);
+  }
   const catalog = await loadCatalog(context);
   const byId = new Map(catalog.map((variant) => [variant.id, variant]));
   const items = Object.entries(body.quantities).flatMap(([variantId, quantity]) => {
@@ -49,8 +53,10 @@ export async function POST(request: Request) {
   if (remaining != null && labels.length > remaining) {
     return json(
       {
-        error: `This plan has ${remaining} labels left this month. The job needs ${labels.length}.`,
+        error: `${usageLabel(context.plan, usage.labelsPrinted)}. This job needs ${labels.length} more, and ${remaining} remain. Upgrade to keep printing.`,
         remaining,
+        upgrade: true,
+        usage: usageLabel(context.plan, usage.labelsPrinted),
       },
       402,
     );
@@ -58,6 +64,9 @@ export async function POST(request: Request) {
 
   let layout;
   if (body.presetId === "custom") {
+    if (!featureAllowed(context, "customDimensions")) {
+      return json({ error: "Custom dimensions are included on Plus.", upgrade: true }, 402);
+    }
     if (!body.custom) return badRequest("Custom dimensions are required");
     const custom = body.custom;
     const numbers = [custom.labelWidth, custom.labelHeight, custom.marginTop, custom.marginLeft, custom.columns, custom.rows, custom.gapX, custom.gapY];
@@ -73,6 +82,16 @@ export async function POST(request: Request) {
 
   const design: LabelDesign = { ...DEFAULT_DESIGN, ...(body.design ?? {}) };
   design.fontSize = Math.min(18, Math.max(5, Number(design.fontSize) || 8));
+  if (!featureAllowed(context, "compareAt")) design.showCompareAt = false;
+
+  let logo: { bytes: Uint8Array; mime: string } | null = null;
+  if (featureAllowed(context, "logo") && context.hasLogo) {
+    const db = await prisma();
+    const shop = await db.shop.findUnique({ where: { id: context.shopId } });
+    if (shop?.logoData && shop.logoMime) {
+      logo = { bytes: Buffer.from(shop.logoData, "base64"), mime: shop.logoMime };
+    }
+  }
 
   const pdf = await renderLabelPdf({
     layout,
@@ -80,6 +99,7 @@ export async function POST(request: Request) {
     startAt: body.startAt ?? 1,
     currency: context.currency,
     items,
+    logo,
   });
   await addUsage(context.shopId, labels.length);
 

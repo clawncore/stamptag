@@ -1,9 +1,17 @@
 export function shopifyConfigured(): boolean {
-  return Boolean(process.env.SHOPIFY_API_KEY?.trim() && process.env.SHOPIFY_API_SECRET?.trim());
+  return Boolean(
+    process.env.SHOPIFY_API_KEY?.trim() &&
+      process.env.SHOPIFY_API_SECRET?.trim() &&
+      process.env.SHOPIFY_APP_URL?.trim(),
+  );
 }
 
 export function shopifyAppUrl(): string {
   return process.env.SHOPIFY_APP_URL?.trim() || "";
+}
+
+export function shopifyAppHandle(): string {
+  return process.env.SHOPIFY_APP_HANDLE?.trim() || "stocktag";
 }
 
 export function shopifyScopes(): string {

@@ -12,16 +12,11 @@ export async function POST(request: Request) {
   if (context.mode !== "demo") {
     return json({ error: "Live plan changes come from Shopify Managed Pricing." }, 400);
   }
-  const body = (await request.json().catch(() => null)) as { plan?: string; demoUnlock?: boolean } | null;
+  const body = (await request.json().catch(() => null)) as { plan?: string } | null;
+  if (!body?.plan || !isPlanId(body.plan)) return badRequest("Unknown plan");
   const jar = await cookies();
-  if (body?.plan) {
-    if (!isPlanId(body.plan)) return badRequest("Unknown plan");
-    jar.set("demo_plan", body.plan, { httpOnly: true, sameSite: "lax", path: "/" });
-    const db = await prisma();
-    await db.shop.update({ where: { id: context.shopId }, data: { plan: body.plan } });
-  }
-  if (typeof body?.demoUnlock === "boolean") {
-    jar.set("demo_unlock", body.demoUnlock ? "1" : "0", { httpOnly: true, sameSite: "lax", path: "/" });
-  }
-  return json({ ok: true });
+  jar.set("demo_plan", body.plan, { httpOnly: true, sameSite: "lax", path: "/" });
+  const db = await prisma();
+  await db.shop.update({ where: { id: context.shopId }, data: { plan: body.plan } });
+  return json({ ok: true, plan: body.plan });
 }
