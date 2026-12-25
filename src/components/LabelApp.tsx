@@ -634,7 +634,7 @@ export function LabelApp() {
                           <Button onClick={() => setAll(0)}>Clear all</Button>
                         </InlineStack>
                         <Text as="p" tone="subdued">
-                          Quantities start at 0. Checking a row sets its quantity to 1. {labelCount} labels in this job.
+                          Quantities start at 0. Checking a row sets its quantity to 1. {labelCount} {labelCount === 1 ? "label" : "labels"} in this job.
                         </Text>
                         <Divider />
                         <BlockStack gap="200">
