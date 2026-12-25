@@ -16,6 +16,7 @@ import {
   resolvePdfTimestamp,
   sanitizeFilenamePart,
 } from "../src/lib/pdf-filename";
+import { resolveVariantImageUrl, shopifyThumbnailUrl } from "../src/lib/product-image";
 import { supportEmail } from "../src/lib/support";
 import { verifyShopifyWebhookHmac } from "../src/lib/shopify-webhook";
 import { createHmac } from "node:crypto";
@@ -288,6 +289,29 @@ describe("barcode layout and missing barcodes", () => {
       fromSku: true,
     });
     expect(resolvePrintBarcode({ barcode: "", sku: "HLS-L" }, { ...DEFAULT_DESIGN, useSkuBarcode: false })).toBeNull();
+  });
+
+  it("gives sample products local thumbnails and leaves one item without an image", () => {
+    const catalog = demoVariants();
+    expect(catalog.find((variant) => variant.sku === "HLS-S")?.imageUrl).toBe("/demo/shirt.svg");
+    expect(catalog.find((variant) => variant.sku === "HOOK-1")?.imageUrl).toBeNull();
+    expect(catalog.filter((variant) => variant.imageUrl).length).toBe(catalog.length - 1);
+  });
+
+  it("prefers the variant image and requests an 80px Shopify thumbnail", () => {
+    expect(
+      resolveVariantImageUrl({
+        variantImageUrl: "https://cdn.shopify.com/s/files/1/shirt.jpg",
+        featuredImageUrl: "https://cdn.shopify.com/s/files/1/product.jpg",
+      }),
+    ).toBe("https://cdn.shopify.com/s/files/1/shirt.jpg?width=80&height=80");
+    expect(
+      resolveVariantImageUrl({
+        featuredMediaUrl: "https://cdn.shopify.com/s/files/1/media.jpg",
+        featuredImageUrl: "https://cdn.shopify.com/s/files/1/product.jpg",
+      }),
+    ).toBe("https://cdn.shopify.com/s/files/1/media.jpg?width=80&height=80");
+    expect(shopifyThumbnailUrl("/demo/shirt.svg")).toBe("/demo/shirt.svg");
   });
 
   it("starts a new Avery sheet on sticker 1 at the top-left", () => {

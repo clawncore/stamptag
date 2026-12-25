@@ -21,16 +21,16 @@ export default function HelpPage() {
       <ol>
         <li>
           <strong>Pick products or a purchase order.</strong> Search by title, SKU, or barcode, filter by collection, or
-          choose a purchase order or transfer to load its quantities. Set a quantity above 0 for every variant you want to
-          print.
+          choose a purchase order or transfer to load its quantities. Check a row to queue 1 label, or set a quantity above
+          0 for every variant you want to print.
         </li>
         <li>
           <strong>Choose the label stock and start sticker.</strong> Pick an Avery sheet or a DYMO/Zebra thermal roll. On a
           partial Avery sheet, click the first unused sticker so earlier positions stay blank.
         </li>
         <li>
-          <strong>Download and print at 100% / Actual Size.</strong> Use Download PDF, open the file, and print at 100%
-          scale or Actual Size. Do not use Fit to page.
+          <strong>Print or download at 100% / Actual Size.</strong> Use Print labels to open the print-ready PDF, or
+          Download PDF to save the file. Print at 100% scale or Actual Size. Do not use Fit to page.
         </li>
       </ol>
 

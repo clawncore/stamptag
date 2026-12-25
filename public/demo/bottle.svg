@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" role="img" aria-label="Trail bottle">
+  <rect width="80" height="80" fill="#eef3f6"/>
+  <rect x="34" y="14" width="12" height="8" rx="2" fill="#8aa0ad" stroke="#3f5560" stroke-width="1.5"/>
+  <path d="M30 24h20l3 8v30a6 6 0 0 1-6 6H33a6 6 0 0 1-6-6V32z" fill="#c5d4dc" stroke="#3f5560" stroke-width="2"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" role="img" aria-label="Canvas apron">
+  <rect width="80" height="80" fill="#f3f6f1"/>
+  <path d="M30 18h20v10l8 8v28H22V36l8-8z" fill="#8aa06a" stroke="#4d6238" stroke-width="2"/>
+  <path d="M30 18c2 8 18 8 20 0" fill="none" stroke="#4d6238" stroke-width="2"/>
+  <rect x="32" y="40" width="16" height="12" rx="2" fill="#dfe8d4" stroke="#4d6238" stroke-width="1.5"/>
+</svg>

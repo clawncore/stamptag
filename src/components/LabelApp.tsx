@@ -34,6 +34,7 @@ import {
   QuestionCircleIcon,
 } from "@shopify/polaris-icons";
 import { LabelPreview } from "./LabelPreview";
+import { ProductThumb } from "./ProductThumb";
 import { SheetPicker } from "./SheetPicker";
 import { SiteFooter } from "./SiteFooter";
 import { filenameFromContentDisposition, formatPdfTimestamp } from "@/lib/pdf-filename";
@@ -287,9 +288,25 @@ export function LabelApp() {
     }
   }
 
-  async function printPdf() {
+  function printActionLabel() {
+    if (busy) return "Preparing PDF…";
+    if (labelCount === 1) return "Print 1 label";
+    if (labelCount > 1) return `Print ${labelCount} labels`;
+    return "Print labels";
+  }
+
+  function savePdf(url: string, filename: string) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+  }
+
+  async function preparePdf(mode: "print" | "download") {
+    const printWindow = mode === "print" ? window.open("", "_blank") : null;
     setBusy(true);
     setError(null);
+    let objectUrl: string | null = null;
     try {
       const response = await fetch("/api/print", {
         method: "POST",
@@ -305,6 +322,7 @@ export function LabelApp() {
         }),
       });
       if (!response.ok) {
+        printWindow?.close();
         const payload = await response.json().catch(() => ({ error: "Print failed" }));
         if (payload.upgrade) {
           setLimitTitle(payload.remaining != null ? "Monthly label limit reached" : "Upgrade to continue");
@@ -317,14 +335,40 @@ export function LabelApp() {
       }
       setLimitBanner(null);
       const blob = await response.blob();
+      const filename = filenameFromContentDisposition(response.headers.get("Content-Disposition")) ?? "labels.pdf";
       const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filenameFromContentDisposition(response.headers.get("Content-Disposition")) ?? "labels.pdf";
-      link.click();
-      URL.revokeObjectURL(url);
-      setToast(`Downloaded ${response.headers.get("X-Labels-Printed") ?? labelCount} labels`);
+      objectUrl = url;
+      const printed = response.headers.get("X-Labels-Printed") ?? String(labelCount);
+      if (mode === "download") {
+        savePdf(url, filename);
+        setToast(`Downloaded ${printed} ${printed === "1" ? "label" : "labels"}`);
+      } else if (!printWindow) {
+        savePdf(url, filename);
+        setToast("Pop-up blocked. The PDF was downloaded instead.");
+      } else {
+        let printedOnce = false;
+        const triggerPrint = () => {
+          if (printedOnce || printWindow.closed) return;
+          printedOnce = true;
+          try {
+            printWindow.focus();
+            printWindow.print();
+          } catch {
+            // The PDF stays open so the merchant can print from the viewer.
+          }
+        };
+        printWindow.addEventListener("load", triggerPrint);
+        printWindow.location.href = url;
+        window.setTimeout(triggerPrint, 800);
+        setToast(`Opened ${printed} ${printed === "1" ? "label" : "labels"} to print`);
+      }
+      window.setTimeout(() => {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      }, 5 * 60_000);
       await refresh();
+    } catch {
+      printWindow?.close();
+      setError("Print failed");
     } finally {
       setBusy(false);
     }
@@ -484,16 +528,30 @@ export function LabelApp() {
               ? `Barcode & Price-Tag Labels · ${data.mode === "demo" ? "Sample store" : data.mode === "setup" ? "Connect a store" : data.shop.domain}`
               : "Barcode & Price-Tag Labels"
           }
-          primaryAction={
-            view === "print"
-              ? { content: busy ? "Preparing PDF…" : "Download PDF", onAction: printPdf, disabled: busy || labelCount === 0 }
-              : undefined
-          }
         >
           <div className={view === "print" ? "print-view" : undefined}>
           <BlockStack gap="400">
-            <div className="page-brand">
-              <img src="/stamptag-icon.png" alt="StampTag" width={32} height={32} />
+            <div className="page-brand-row">
+              <div className="page-brand">
+                <img src="/stamptag-icon.png" alt="StampTag" width={32} height={32} />
+              </div>
+              {view === "print" && data?.mode !== "setup" ? (
+                <div className="header-actions" role="group" aria-label="Label print actions">
+                  <Button size="large" onClick={() => preparePdf("download")} disabled={busy || labelCount === 0}>
+                    Download PDF
+                  </Button>
+                  <Button
+                    size="large"
+                    variant="primary"
+                    icon={PrintIcon}
+                    onClick={() => preparePdf("print")}
+                    loading={busy}
+                    disabled={busy || labelCount === 0}
+                  >
+                    {printActionLabel()}
+                  </Button>
+                </div>
+              ) : null}
             </div>
             {data?.mode === "demo" ? (
               <Banner tone="info" title="Sample store is ready">
@@ -576,17 +634,30 @@ export function LabelApp() {
                           <Button onClick={() => setAll(0)}>Clear all</Button>
                         </InlineStack>
                         <Text as="p" tone="subdued">
-                          Quantities start at 0 so a print job never adds extras by accident. {labelCount} labels in this job.
+                          Quantities start at 0. Checking a row sets its quantity to 1. {labelCount} labels in this job.
                         </Text>
                         <Divider />
                         <BlockStack gap="200">
                           {visible.map((variant) => (
                             <div className="variant-row" key={variant.id}>
-                              <Checkbox
-                                label={`${variant.productTitle} · ${variant.variantTitle}`}
-                                checked={Boolean(selected[variant.id])}
-                                onChange={(checked) => setSelected((current) => ({ ...current, [variant.id]: checked }))}
-                              />
+                              <div className="variant-heading">
+                                <Checkbox
+                                  label={`${variant.productTitle} · ${variant.variantTitle}`}
+                                  labelHidden
+                                  checked={Boolean(selected[variant.id])}
+                                  onChange={(checked) => {
+                                    setSelected((current) => ({ ...current, [variant.id]: checked }));
+                                    setQuantities((current) => {
+                                      const quantity = current[variant.id] ?? 0;
+                                      if (checked && quantity <= 0) return { ...current, [variant.id]: 1 };
+                                      if (!checked) return { ...current, [variant.id]: 0 };
+                                      return current;
+                                    });
+                                  }}
+                                />
+                                <ProductThumb src={variant.imageUrl} title={variant.productTitle} />
+                                <Text as="span">{variant.productTitle} · {variant.variantTitle}</Text>
+                              </div>
                               <div className="variant-meta">
                                 <Text as="span" tone="subdued">
                                   {variant.sku || "No SKU"} · {variant.barcode || "No barcode"} · stock {variant.inventoryQuantity}
@@ -601,12 +672,11 @@ export function LabelApp() {
                                   min={0}
                                   autoComplete="off"
                                   value={String(quantities[variant.id] ?? 0)}
-                                  onChange={(value) =>
-                                    setQuantities((current) => ({
-                                      ...current,
-                                      [variant.id]: Math.max(0, Math.floor(Number(value) || 0)),
-                                    }))
-                                  }
+                                  onChange={(value) => {
+                                    const quantity = Math.max(0, Math.floor(Number(value) || 0));
+                                    setQuantities((current) => ({ ...current, [variant.id]: quantity }));
+                                    setSelected((current) => ({ ...current, [variant.id]: quantity > 0 }));
+                                  }}
                                 />
                               </Box>
                             </div>
@@ -799,6 +869,19 @@ export function LabelApp() {
                       <p>{group.variants.map((variant) => `${variant.productTitle} ${variant.variantTitle} (${variant.sku})`).join(" · ")}</p>
                     </Banner>
                   ))}
+                  <BlockStack gap="100">
+                    {(data?.catalog ?? []).map((variant) => (
+                      <div className="barcode-row" key={variant.id}>
+                        <ProductThumb src={variant.imageUrl} title={variant.productTitle} />
+                        <Text as="span">
+                          {variant.productTitle} · {variant.variantTitle}
+                        </Text>
+                        <Text as="span" tone="subdued">
+                          {variant.sku || "No SKU"} · {variant.barcode || "No barcode"}
+                        </Text>
+                      </div>
+                    ))}
+                  </BlockStack>
                 </BlockStack>
               </Card>
             ) : null}
@@ -968,11 +1051,14 @@ export function LabelApp() {
               {labelCount} {labelCount === 1 ? "label" : "labels"} selected
             </Text>
             <InlineStack gap="200">
-              <Button onClick={clearJob} disabled={busy || labelCount === 0}>
+              <Button size="large" onClick={clearJob} disabled={busy || labelCount === 0}>
                 Clear
               </Button>
-              <Button variant="primary" onClick={printPdf} loading={busy} disabled={busy || labelCount === 0}>
+              <Button size="large" onClick={() => preparePdf("download")} disabled={busy || labelCount === 0}>
                 Download PDF
+              </Button>
+              <Button size="large" variant="primary" icon={PrintIcon} onClick={() => preparePdf("print")} loading={busy} disabled={busy || labelCount === 0}>
+                {printActionLabel()}
               </Button>
             </InlineStack>
           </div>

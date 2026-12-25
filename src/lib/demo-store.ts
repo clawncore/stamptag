@@ -15,6 +15,19 @@ export const DEMO_COLLECTIONS = [
 
 type SeedVariant = Omit<CatalogVariant, "collectionIds"> & { collections: string[] };
 
+const DEMO_IMAGES: Record<string, string> = {
+  "p-shirt": "/demo/shirt.svg",
+  "p-tee": "/demo/tee.svg",
+  "p-beanie": "/demo/beanie.svg",
+  "p-tote": "/demo/tote.svg",
+  "p-mug": "/demo/mug.svg",
+  "p-notebook": "/demo/notebook.svg",
+  "p-apron": "/demo/apron.svg",
+  "p-bottle": "/demo/bottle.svg",
+  "p-socks": "/demo/socks.svg",
+  "p-board": "/demo/board.svg",
+};
+
 const seeds: SeedVariant[] = [
   v("p-shirt", "Harbor Linen Shirt", "Small", "HLS-S", "012345678905", "68.00", "78.00", 14, ["col-apparel"]),
   v("p-shirt", "Harbor Linen Shirt", "Medium", "HLS-M", "012345678905", "68.00", "78.00", 9, ["col-apparel"]),
@@ -59,6 +72,7 @@ function v(
     compareAtPrice,
     inventoryQuantity,
     collections,
+    imageUrl: DEMO_IMAGES[productId] ?? null,
   };
 }
 

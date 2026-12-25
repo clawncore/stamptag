@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" role="img" aria-label="Wool beanie">
+  <rect width="80" height="80" fill="#eef3ef"/>
+  <path d="M22 46c0-16 8-26 18-26s18 10 18 26" fill="#6f8f78" stroke="#355544" stroke-width="2"/>
+  <rect x="20" y="44" width="40" height="12" rx="3" fill="#4f6f58" stroke="#355544" stroke-width="2"/>
+</svg>

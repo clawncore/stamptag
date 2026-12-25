@@ -48,6 +48,7 @@ export type CatalogVariant = {
   compareAtPrice: string | null;
   inventoryQuantity: number;
   collectionIds: string[];
+  imageUrl: string | null;
 };
 
 export type PurchaseOrderSummary = {

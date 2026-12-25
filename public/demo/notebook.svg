@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" role="img" aria-label="Notebook">
+  <rect width="80" height="80" fill="#f4f1ea"/>
+  <rect x="24" y="16" width="34" height="48" rx="3" fill="#f7f4ee" stroke="#5c5346" stroke-width="2"/>
+  <path d="M32 28h18M32 36h18M32 44h12" stroke="#b7aa96" stroke-width="2"/>
+  <path d="M24 16v48" stroke="#c4a574" stroke-width="4"/>
+</svg>

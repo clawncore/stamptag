@@ -39,6 +39,7 @@ export function LabelPreview({
     compareAtPrice: "78.00",
     inventoryQuantity: 0,
     collectionIds: [],
+    imageUrl: "/demo/shirt.svg",
   };
   const printed = design.showBarcode ? resolvePrintBarcode(sample, design) : null;
   const barcodeSrc = printed

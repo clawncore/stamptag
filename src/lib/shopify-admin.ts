@@ -1,6 +1,7 @@
 import { API_VERSION } from "./shopify-config";
 import { planFromSubscriptionName } from "./plans";
 import type { PlanId } from "./types";
+import { resolveVariantImageUrl } from "./product-image";
 import type { CatalogVariant, PurchaseOrderLine, PurchaseOrderSummary } from "./types";
 
 type GraphQlResponse<T> = { data?: T; errors?: Array<{ message: string }> };
@@ -33,6 +34,8 @@ const PRODUCT_QUERY = `#graphql
         id
         title
         collections(first: 10) { nodes { id } }
+        featuredImage { url(transform: { maxWidth: 80, maxHeight: 80 }) }
+        featuredMedia { preview { image { url(transform: { maxWidth: 80, maxHeight: 80 }) } } }
         variants(first: 100) {
           nodes {
             id
@@ -42,6 +45,12 @@ const PRODUCT_QUERY = `#graphql
             price
             compareAtPrice
             inventoryQuantity
+            image { url(transform: { maxWidth: 80, maxHeight: 80 }) }
+            media(first: 1) {
+              nodes {
+                ... on MediaImage { image { url(transform: { maxWidth: 80, maxHeight: 80 }) } }
+              }
+            }
           }
         }
       }
@@ -60,6 +69,8 @@ export async function fetchShopifyCatalog(shop: string, token: string): Promise<
           id: string;
           title: string;
           collections: { nodes: Array<{ id: string }> };
+          featuredImage: { url: string | null } | null;
+          featuredMedia: { preview: { image: { url: string | null } | null } | null } | null;
           variants: {
             nodes: Array<{
               id: string;
@@ -69,6 +80,8 @@ export async function fetchShopifyCatalog(shop: string, token: string): Promise<
               price: string;
               compareAtPrice: string | null;
               inventoryQuantity: number | null;
+              image: { url: string | null } | null;
+              media: { nodes: Array<{ image?: { url: string | null } | null }> };
             }>;
           };
         }>;
@@ -89,6 +102,12 @@ export async function fetchShopifyCatalog(shop: string, token: string): Promise<
           compareAtPrice: variant.compareAtPrice,
           inventoryQuantity: variant.inventoryQuantity ?? 0,
           collectionIds: product.collections.nodes.map((collection) => collection.id),
+          imageUrl: resolveVariantImageUrl({
+            variantImageUrl: variant.image?.url,
+            variantMediaUrl: variant.media.nodes[0]?.image?.url,
+            featuredMediaUrl: product.featuredMedia?.preview?.image?.url,
+            featuredImageUrl: product.featuredImage?.url,
+          }),
         });
       }
     }
