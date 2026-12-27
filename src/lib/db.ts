@@ -18,9 +18,16 @@ function withDatabaseSsl(url: string): string {
   return `${url}${url.includes("?") ? "&" : "?"}sslmode=require`;
 }
 
+function withoutSslMode(connectionString: string): string {
+  const url = new URL(connectionString);
+  url.searchParams.delete("sslmode");
+  url.searchParams.delete("uselibpqcompat");
+  return url.toString();
+}
+
 function postgresClientConfig(connectionString: string) {
   if (/supabase\.(co|com)/i.test(connectionString)) {
-    return { connectionString, ssl: { rejectUnauthorized: false } };
+    return { connectionString: withoutSslMode(connectionString), ssl: { rejectUnauthorized: false } };
   }
   return { connectionString };
 }
