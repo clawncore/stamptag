@@ -127,8 +127,27 @@ body {
   grid-template-columns: minmax(180px, 1.4fr) minmax(180px, 1.6fr) 88px;
   gap: 8px 12px;
   align-items: center;
-  padding: 6px 0;
+  padding: 8px 6px;
   border-bottom: 1px solid #ebebeb;
+  cursor: pointer;
+}
+
+.variant-row.is-selected {
+  background: #f1f8f5;
+}
+
+.variant-row-head {
+  cursor: default;
+  padding-top: 0;
+  border-bottom-color: #dfe3e8;
+}
+
+.embedded-app .Polaris-Frame__Main {
+  padding-top: 0;
+}
+
+.embedded-app .Polaris-Page {
+  padding-top: 8px;
 }
 
 .variant-heading,
@@ -221,10 +240,6 @@ body {
   }
 }
 
-.print-view {
-  padding-bottom: 104px;
-}
-
 .header-actions {
   display: flex;
   justify-content: flex-end;
@@ -232,32 +247,14 @@ body {
   gap: 8px;
 }
 
-.header-actions .Polaris-Button,
-.print-bar .Polaris-Button {
+.header-actions .Polaris-Button {
   min-height: 44px;
   padding-inline: 16px;
 }
 
-.header-actions .Polaris-Button--variantPrimary,
-.print-bar .Polaris-Button--variantPrimary {
+.header-actions .Polaris-Button--variantPrimary {
   min-width: 168px;
   font-weight: 650;
-}
-
-.print-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 400;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 20px;
-  background: #fff;
-  border-top: 1px solid #c9cccf;
-  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.06);
 }
 
 .site-footer {
@@ -265,12 +262,6 @@ body {
   flex-wrap: wrap;
   gap: 16px;
   padding: 8px 16px 4px;
-}
-
-@media (min-width: 768px) {
-  .print-bar {
-    padding-left: 256px;
-  }
 }
 
 .site-footer a,
@@ -353,10 +344,6 @@ body {
 
   .header-actions .Polaris-Button {
     flex: 1 1 140px;
-  }
-
-  .print-view {
-    padding-bottom: 188px;
   }
 }
 
@@ -687,27 +674,50 @@ body {
   padding: 16px 24px 32px;
 }
 
+.legal-main-wide,
+.legal-shell-wide .site-footer {
+  max-width: 1080px;
+}
+
+.help-note {
+  margin: 16px 0 8px;
+  padding: 12px 14px;
+  background: #f4f6f5;
+  border-radius: 10px;
+}
+
+.help-figure {
+  margin: 16px 0 8px;
+}
+
+.help-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #e1e3e5;
+  border-radius: 12px;
+  background: #f6f6f7;
+}
+
+.help-figure figcaption {
+  margin-top: 8px;
+  color: #6d7175;
+  line-height: 1.45;
+}
+
+.help-callouts {
+  margin: 10px 0 0;
+  padding-left: 22px;
+}
+
+.help-callouts li {
+  margin: 4px 0;
+}
+
 @media (max-width: 720px) {
-  .print-view {
-    padding-bottom: 88px;
-  }
-
-  .print-bar {
-    flex-direction: row;
-    align-items: center;
-    padding: 8px 12px;
-  }
-
-  .print-bar .Polaris-InlineStack {
-    flex-wrap: nowrap;
-  }
-
-  .print-bar .Polaris-Button {
-    min-height: 40px;
-    padding-inline: 10px;
-  }
-
-  .print-bar .Polaris-Button--variantPrimary {
-    min-width: 0;
+  .legal-main-wide {
+    padding-left: 16px;
+    padding-right: 16px;
   }
 }
+

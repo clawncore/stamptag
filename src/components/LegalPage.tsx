@@ -4,14 +4,16 @@ import { SiteFooter } from "./SiteFooter";
 export function LegalPage({
   title,
   updated,
+  wide = false,
   children,
 }: {
   title: string;
   updated: string;
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="legal-shell">
+    <div className={wide ? "legal-shell legal-shell-wide" : "legal-shell"}>
       <header className="legal-header">
         <a href="/" className="legal-brand">
           <img src="/stamptag-icon.png" alt="" width={32} height={32} />
@@ -23,7 +25,7 @@ export function LegalPage({
           <a href="/terms">Terms</a>
         </nav>
       </header>
-      <main className="legal-main">
+      <main className={wide ? "legal-main legal-main-wide" : "legal-main"}>
         <p className="legal-kicker">Barcode & Price-Tag Labels</p>
         <h1>{title}</h1>
         <p className="legal-updated">Last updated {updated}</p>

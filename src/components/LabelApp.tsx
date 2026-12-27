@@ -132,6 +132,9 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   const [shopDomain, setShopDomain] = useState("");
   const [busy, setBusy] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+  const [embedded, setEmbedded] = useState(false);
+  const [stockFilter, setStockFilter] = useState<"all" | "missing" | "in-stock">("all");
+  const [visibleCount, setVisibleCount] = useState(40);
   const [logoUrl, setLogoUrl] = useState("");
   const [limitBanner, setLimitBanner] = useState<string | null>(null);
   const [limitTitle, setLimitTitle] = useState("Upgrade to continue");
@@ -186,6 +189,11 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   }, [refresh]);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setEmbedded(params.get("embedded") === "1" || params.has("host"));
+  }, []);
+
+  useEffect(() => {
     if (!data?.hasLogo) {
       setLogoUrl("");
       return;
@@ -233,37 +241,52 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
     const needle = query.trim().toLowerCase();
     return catalog.filter((variant) => {
       if (collectionId !== "all" && !variant.collectionIds.includes(collectionId)) return false;
+      if (stockFilter === "missing" && variant.barcode.trim()) return false;
+      if (stockFilter === "in-stock" && variant.inventoryQuantity <= 0) return false;
       if (!needle) return true;
       return [variant.productTitle, variant.variantTitle, variant.sku, variant.barcode]
         .join(" ")
         .toLowerCase()
         .includes(needle);
     });
-  }, [collectionId, data?.catalog, query]);
+  }, [collectionId, data?.catalog, query, stockFilter]);
+  useEffect(() => {
+    setVisibleCount(40);
+  }, [collectionId, query, stockFilter]);
+  const shown = visible.slice(0, visibleCount);
+  const visibleSelectedCount = visible.filter((variant) => selected[variant.id]).length;
+  const allVisibleSelected = visible.length > 0 && visibleSelectedCount === visible.length;
 
   const signedInShop = data?.mode === "shopify" ? data.shop.domain : connectedShop;
   const labelCount = Object.values(quantities).reduce((sum, value) => sum + (value > 0 ? value : 0), 0);
   const previewVariant = visible.find((variant) => (quantities[variant.id] ?? 0) > 0) ?? visible[0] ?? null;
   const missing = (data?.catalog ?? []).filter((variant) => !variant.barcode.trim());
 
-  function setAll(value: number | "stock") {
+  function applyVisibleQuantities(nextQuantity: (variant: CatalogVariant) => number) {
     setQuantities((current) => {
       const next = { ...current };
-      for (const variant of visible) {
-        next[variant.id] = value === "stock" ? Math.max(0, variant.inventoryQuantity) : value;
-      }
+      for (const variant of visible) next[variant.id] = nextQuantity(variant);
+      return next;
+    });
+    setSelected((current) => {
+      const next = { ...current };
+      for (const variant of visible) next[variant.id] = nextQuantity(variant) > 0;
       return next;
     });
   }
 
-  function clearJob() {
+  function setAll(value: number | "stock") {
+    applyVisibleQuantities((variant) => (value === "stock" ? Math.max(0, variant.inventoryQuantity) : value));
+  }
+
+  function toggleVariant(variantId: string, checked: boolean) {
+    setSelected((current) => ({ ...current, [variantId]: checked }));
     setQuantities((current) => {
-      const next = { ...current };
-      for (const id of Object.keys(next)) next[id] = 0;
-      return next;
+      const quantity = current[variantId] ?? 0;
+      if (checked && quantity <= 0) return { ...current, [variantId]: 1 };
+      if (!checked) return { ...current, [variantId]: 0 };
+      return current;
     });
-    setSelected({});
-    setOrderId("");
   }
 
   async function loadOrder(id: string) {
@@ -337,6 +360,12 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   }
 
   async function preparePdf(mode: "print" | "download") {
+    if (layout?.kind === "sheet" && startAt > 1) {
+      const proceed = window.confirm(
+        `This job starts at sticker ${startAt}. The first ${startAt - 1} stickers on the sheet will stay blank, so the page can look almost empty. Start at sticker 1 for a full sheet.`,
+      );
+      if (!proceed) return;
+    }
     const printWindow = mode === "print" ? window.open("", "_blank") : null;
     setBusy(true);
     setError(null);
@@ -399,6 +428,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
       window.setTimeout(() => {
         if (objectUrl) URL.revokeObjectURL(objectUrl);
       }, 5 * 60_000);
+      setStartAt(1);
       await refresh();
     } catch {
       printWindow?.close();
@@ -408,11 +438,11 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
     }
   }
 
-  async function generateBarcodes() {
-    const variantIds = Object.entries(selected)
+  async function generateBarcodes(variantIds?: string[], format: BarcodeFormat = genFormat) {
+    const selectedIds = Object.entries(selected)
       .filter(([, on]) => on)
       .map(([id]) => id);
-    const targets = variantIds.length ? variantIds : missing.map((variant) => variant.id);
+    const targets = (variantIds ?? (selectedIds.length ? selectedIds : missing.map((variant) => variant.id))).slice(0, 500);
     if (targets.length === 0) {
       setToast(overwrite ? "Select variants to overwrite, or leave overwrite off." : "Every variant already has a barcode.");
       return;
@@ -422,14 +452,20 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
       const response = await appFetch("/api/barcodes/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ variantIds: targets, format: genFormat, overwriteExisting: overwrite }),
+        body: JSON.stringify({ variantIds: targets, format, overwriteExisting: overwrite }),
       });
       const payload = await response.json();
       if (!response.ok) {
         setError(payload.error ?? "Barcode generation failed");
         return;
       }
-      setToast(`Assigned ${payload.assigned?.length ?? 0} barcodes. Skipped ${payload.skippedExisting?.length ?? 0} existing.`);
+      const assigned = payload.assigned?.length ?? 0;
+      const leftover = Math.max(0, (variantIds ?? missing.map((variant) => variant.id)).length - targets.length);
+      setToast(
+        leftover
+          ? `Assigned ${assigned} barcodes. ${leftover} still need a barcode. Generate again to finish.`
+          : `Assigned ${assigned} barcodes. Skipped ${payload.skippedExisting?.length ?? 0} existing.`,
+      );
       await refresh();
     } finally {
       setBusy(false);
@@ -543,15 +579,18 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
 
   return (
     <AppProvider i18n={en}>
+      <div className={embedded ? "embedded-app" : undefined}>
       <Frame
         navigation={navigation}
         showMobileNavigation={mobileNav}
         onNavigationDismiss={() => setMobileNav(false)}
         topBar={
-          <TopBar
-            showNavigationToggle
-            onNavigationToggle={() => setMobileNav((open) => !open)}
-          />
+          embedded ? undefined : (
+            <TopBar
+              showNavigationToggle
+              onNavigationToggle={() => setMobileNav((open) => !open)}
+            />
+          )
         }
       >
         <Page
@@ -588,10 +627,11 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
               : undefined
           }
           secondaryActions={[
+            ...(embedded ? [{ content: "Menu", onAction: () => setMobileNav(true) }] : []),
             ...(view === "print" && data?.mode !== "setup"
               ? [{ content: "Download PDF", disabled: busy || labelCount === 0, onAction: () => preparePdf("download") }]
               : []),
-            ...(signedInShop
+            ...(signedInShop && !embedded
               ? [
                   {
                     content: "Sign out",
@@ -631,6 +671,23 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
             {data && data.usage.remaining === 0 ? (
               <Banner tone="warning" title={data.usage.label} action={{ content: "Upgrade plan", onAction: managePlan }}>
                 <p>The Free plan includes 200 labels this month. Upgrade to print more. Your selection stays as it is.</p>
+              </Banner>
+            ) : null}
+            {view === "print" && missing.length ? (
+              <Banner
+                tone="warning"
+                title={`${missing.length} ${missing.length === 1 ? "product has" : "products have"} no barcode in Shopify`}
+                action={{
+                  content: busy ? "Generating…" : "Generate missing barcodes",
+                  onAction: () => generateBarcodes(missing.map((variant) => variant.id), "ean13"),
+                }}
+                secondaryAction={{ content: "Show only missing", onAction: () => setStockFilter("missing") }}
+              >
+                <p>
+                  StampTag prints the barcode saved on the Shopify variant. These products have an empty Barcode field.
+                  Most of them also have no SKU, so the SKU fallback cannot fill the gap and the label preview says No barcode.
+                  Generate barcodes to create a unique EAN-13 for each variant and save it back to Shopify.
+                </p>
               </Banner>
             ) : null}
             {data?.duplicates.length ? (
@@ -692,35 +749,58 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                               disabled={!data?.features.purchaseOrders}
                             />
                           </Box>
+                          <Box minWidth="180px">
+                            <Select
+                              label="Show"
+                              options={[
+                                { label: "All products", value: "all" },
+                                { label: "Missing barcode", value: "missing" },
+                                { label: "In stock", value: "in-stock" },
+                              ]}
+                              value={stockFilter}
+                              onChange={(value) => setStockFilter(value as "all" | "missing" | "in-stock")}
+                            />
+                          </Box>
                         </InlineStack>
                         <InlineStack gap="200" wrap>
-                          <Button onClick={() => setAll(1)}>Set all to 1</Button>
+                          <Button onClick={() => setAll(1)}>Select visible</Button>
                           <Button onClick={() => setAll("stock")}>Match stock count</Button>
                           <Button onClick={matchPoQuantities}>Match PO quantity</Button>
-                          <Button onClick={() => setAll(0)}>Clear all</Button>
+                          <Button onClick={() => setAll(0)}>Clear visible</Button>
                         </InlineStack>
                         <Text as="p" tone="subdued">
-                          Quantities start at 0. Checking a row sets its quantity to 1. {labelCount} {labelCount === 1 ? "label" : "labels"} in this job.
+                          Quantities start at 0. Select visible sets every matching row to 1, so a large catalog does not need one click per product. {labelCount} {labelCount === 1 ? "label" : "labels"} in this job.
                         </Text>
                         <Divider />
-                        <BlockStack gap="200">
-                          {visible.map((variant) => (
-                            <div className="variant-row" key={variant.id}>
+                        <div className="variant-row variant-row-head">
+                          <div className="variant-heading">
+                            <Checkbox
+                              label="Select all visible products"
+                              labelHidden
+                              checked={allVisibleSelected}
+                              onChange={(checked) => setAll(checked ? 1 : 0)}
+                            />
+                            <Text as="span" fontWeight="semibold">
+                              {visibleSelectedCount} of {visible.length} visible selected
+                            </Text>
+                          </div>
+                        </div>
+                        <BlockStack gap="0">
+                          {shown.map((variant) => (
+                            <div
+                              className={`variant-row${selected[variant.id] ? " is-selected" : ""}`}
+                              key={variant.id}
+                              onClick={() => toggleVariant(variant.id, !selected[variant.id])}
+                            >
                               <div className="variant-heading">
-                                <Checkbox
-                                  label={`${variant.productTitle} · ${variant.variantTitle}`}
-                                  labelHidden
-                                  checked={Boolean(selected[variant.id])}
-                                  onChange={(checked) => {
-                                    setSelected((current) => ({ ...current, [variant.id]: checked }));
-                                    setQuantities((current) => {
-                                      const quantity = current[variant.id] ?? 0;
-                                      if (checked && quantity <= 0) return { ...current, [variant.id]: 1 };
-                                      if (!checked) return { ...current, [variant.id]: 0 };
-                                      return current;
-                                    });
-                                  }}
-                                />
+                                <span onClick={(event) => event.stopPropagation()}>
+                                  <Checkbox
+                                    label={`${variant.productTitle} · ${variant.variantTitle}`}
+                                    labelHidden
+                                    checked={Boolean(selected[variant.id])}
+                                    onChange={(checked) => toggleVariant(variant.id, checked)}
+                                  />
+                                </span>
                                 <ProductThumb src={variant.imageUrl} title={variant.productTitle} />
                                 <Text as="span">{variant.productTitle} · {variant.variantTitle}</Text>
                               </div>
@@ -731,23 +811,34 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                                 {!variant.barcode ? <Badge tone="attention">Missing barcode</Badge> : null}
                               </div>
                               <Box width="88px">
-                                <TextField
-                                  label="Qty"
-                                  labelHidden
-                                  type="number"
-                                  min={0}
-                                  autoComplete="off"
-                                  value={String(quantities[variant.id] ?? 0)}
-                                  onChange={(value) => {
-                                    const quantity = Math.max(0, Math.floor(Number(value) || 0));
-                                    setQuantities((current) => ({ ...current, [variant.id]: quantity }));
-                                    setSelected((current) => ({ ...current, [variant.id]: quantity > 0 }));
-                                  }}
-                                />
+                                <span onClick={(event) => event.stopPropagation()}>
+                                  <TextField
+                                    label="Qty"
+                                    labelHidden
+                                    type="number"
+                                    min={0}
+                                    autoComplete="off"
+                                    value={String(quantities[variant.id] ?? 0)}
+                                    onChange={(value) => {
+                                      const quantity = Math.max(0, Math.floor(Number(value) || 0));
+                                      setQuantities((current) => ({ ...current, [variant.id]: quantity }));
+                                      setSelected((current) => ({ ...current, [variant.id]: quantity > 0 }));
+                                    }}
+                                  />
+                                </span>
                               </Box>
                             </div>
                           ))}
                         </BlockStack>
+                        {visible.length > shown.length ? (
+                          <Button onClick={() => setVisibleCount((count) => count + 40)}>
+                            {`Show more products (${shown.length} of ${visible.length})`}
+                          </Button>
+                        ) : visible.length > 40 ? (
+                          <Text as="p" tone="subdued">
+                            Showing all {visible.length} matching products.
+                          </Text>
+                        ) : null}
                       </BlockStack>
                     </Card>
 
@@ -757,7 +848,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                           CSV batch
                         </Text>
                         <Text as="p" tone="subdued">
-                          Upload SKU, quantity or barcode, quantity. Unmatched rows stay listed so you can fix them.
+                          Use this to set print quantities from a spreadsheet. Each line is a SKU or barcode, then the quantity. This is included on Pro.
                         </Text>
                         <TextField label="CSV" value={csvText} onChange={setCsvText} multiline={5} autoComplete="off" />
                         <InlineStack gap="200">
@@ -896,8 +987,18 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                             Start at sticker {startAt}
                           </Text>
                           <Text as="p" tone="subdued">
-                            Click the first unused sticker on a partial sheet. Earlier positions stay blank.
+                            Leave this on sticker 1 for a new sheet. Change it only when the first stickers are already used. Earlier positions stay blank, which is why a start at the last sticker prints one label in the corner.
                           </Text>
+                          {startAt > 1 ? (
+                            <Banner tone="warning" title={`Printing starts at sticker ${startAt}`}>
+                              <p>
+                                The first {startAt - 1} stickers will be blank. Use sticker 1 unless this sheet is already partly used.
+                              </p>
+                            </Banner>
+                          ) : null}
+                          <Button onClick={() => setStartAt(1)} disabled={startAt === 1}>
+                            Start at sticker 1
+                          </Button>
                           <SheetPicker columns={layout.columns} rows={layout.rows} startAt={startAt} onChange={setStartAt} />
                         </BlockStack>
                       </Card>
@@ -927,7 +1028,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                     onChange={(value) => setGenFormat(value as BarcodeFormat)}
                   />
                   <Checkbox label="Overwrite existing barcodes" checked={overwrite} onChange={setOverwrite} />
-                  <Button variant="primary" onClick={generateBarcodes} loading={busy}>
+                  <Button variant="primary" onClick={() => generateBarcodes()} loading={busy}>
                     Generate for selected, or all missing
                   </Button>
                   {data?.duplicates.map((group) => (
@@ -957,6 +1058,9 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                 <BlockStack gap="300">
                   <Text as="h2" variant="headingMd">
                     Saved templates
+                  </Text>
+                  <Text as="p" tone="subdued">
+                    A template saves the current label design, such as Avery size, which fields show, and barcode format, so you can reuse it later. Saving templates is included on Pro. Team templates, custom sizes, and logo upload are included on Plus.
                   </Text>
                   <InlineStack gap="200">
                     <Box minWidth="220px">
@@ -1097,7 +1201,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                         Connected to Shopify
                       </Text>
                       <Text as="p">
-                        {signedInShop} is signed in. Open Print labels to choose products from this store and print barcode or price tags.
+                        {signedInShop} is already connected. Installing StampTag signs the store in, so there is no second connect step. Open Print labels to choose products and print.
                       </Text>
                       <Button variant="primary" onClick={() => setView("print")}>
                         Open Print labels
@@ -1127,24 +1231,6 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
           </BlockStack>
           </div>
         </Page>
-        {view === "print" && data?.mode !== "setup" ? (
-          <div className="print-bar" role="region" aria-label="Print actions">
-            <Text as="p" variant="bodyMd" fontWeight="semibold">
-              {labelCount} {labelCount === 1 ? "label" : "labels"} selected
-            </Text>
-            <InlineStack gap="200">
-              <Button size="large" onClick={clearJob} disabled={busy || labelCount === 0}>
-                Clear
-              </Button>
-              <Button size="large" onClick={() => preparePdf("download")} disabled={busy || labelCount === 0}>
-                Download PDF
-              </Button>
-              <Button size="large" variant="primary" icon={PrintIcon} onClick={() => preparePdf("print")} loading={busy} disabled={busy || labelCount === 0}>
-                {printActionLabel()}
-              </Button>
-            </InlineStack>
-          </div>
-        ) : null}
         <Modal
           open={connectOpen}
           onClose={() => setConnectOpen(false)}
@@ -1170,6 +1256,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
         </Modal>
         {toast ? <Toast content={toast} onDismiss={() => setToast(null)} /> : null}
       </Frame>
+      </div>
     </AppProvider>
   );
 }
