@@ -411,6 +411,10 @@ body {
   padding-right: 0;
 }
 
+.connect-error {
+  color: #8e1f0b;
+}
+
 .connect-card button {
   min-height: 44px;
   border: 0;

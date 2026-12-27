@@ -18,6 +18,7 @@ import {
 } from "../src/lib/pdf-filename";
 import { resolveVariantImageUrl, shopifyThumbnailUrl } from "../src/lib/product-image";
 import { supportEmail } from "../src/lib/support";
+import { isValidShopDomain, normalizeShopDomain } from "../src/lib/shopify-config";
 import { verifyShopifyWebhookHmac } from "../src/lib/shopify-webhook";
 import { createHmac } from "node:crypto";
 
@@ -312,6 +313,16 @@ describe("barcode layout and missing barcodes", () => {
       }),
     ).toBe("https://cdn.shopify.com/s/files/1/media.jpg?width=80&height=80");
     expect(shopifyThumbnailUrl("/demo/shirt.svg")).toBe("/demo/shirt.svg");
+  });
+
+  it("normalizes pasted Shopify store URLs to a myshopify domain", () => {
+    expect(normalizeShopDomain("Northline-Supply.myshopify.com")).toBe("northline-supply.myshopify.com");
+    expect(normalizeShopDomain("https://northline-supply.myshopify.com/admin")).toBe("northline-supply.myshopify.com");
+    expect(normalizeShopDomain("https://admin.shopify.com/store/northline-supply/apps")).toBe(
+      "northline-supply.myshopify.com",
+    );
+    expect(normalizeShopDomain("northline-supply")).toBe("northline-supply.myshopify.com");
+    expect(isValidShopDomain(normalizeShopDomain("https://admin.shopify.com/store/northline-supply"))).toBe(true);
   });
 
   it("starts a new Avery sheet on sticker 1 at the top-left", () => {
