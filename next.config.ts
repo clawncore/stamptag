@@ -6,6 +6,12 @@ const nextConfig: NextConfig = {
     "/*": ["./generated/postgres-client/**/*", "./migrations/**/*"],
   },
   eslint: { ignoreDuringBuilds: true },
+  async rewrites() {
+    return [
+      { source: "/apps/:handle", destination: "/" },
+      { source: "/apps/:handle/:path*", destination: "/:path*" },
+    ];
+  },
   async headers() {
     return [
       {

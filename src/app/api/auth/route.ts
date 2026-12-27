@@ -36,7 +36,7 @@ export async function GET(request: Request) {
     if (request.headers.get("sec-fetch-dest") === "iframe") {
       const safeUrl = authorizeUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
       return new Response(
-        `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Continue to Shopify</title></head><body><p>Shopify sign-in continues in the main window.</p><p><a href="${safeUrl}" target="_top" rel="noopener">Continue to Shopify</a></p><script>window.top.location.href=${JSON.stringify(authorizeUrl)};</script></body></html>`,
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Continue to Shopify</title></head><body><p>Shopify sign-in continues in the main window.</p><p><a href="${safeUrl}" target="_top" rel="noopener">Continue to Shopify</a></p></body></html>`,
         {
           status: 200,
           headers: {

@@ -1,5 +1,7 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { prisma } from "./db";
+import { bearerToken, shopFromIdToken } from "./shopify-id-token";
+import { exchangeIdToken, refreshAccessToken, type ShopifyAccessToken } from "./shopify-oauth";
 
 export const SESSION_COOKIE = "label_session";
 export const OAUTH_STATE_COOKIE = "label_oauth_state";
@@ -65,7 +67,38 @@ export async function readOauthStateCookie(): Promise<{ state: string; shop: str
   return { state, shop };
 }
 
-export async function readMerchantSession(): Promise<MerchantSession | null> {
+async function findShop(shop: string) {
+  const db = await prisma();
+  return (await db.shop.findUnique({ where: { id: shop } })) ?? (await db.shop.findUnique({ where: { domain: shop } }));
+}
+
+function shopTokenIsFresh(shop: { accessToken: string | null; tokenExpiresAt: Date | null } | null): boolean {
+  return Boolean(shop?.accessToken && (!shop.tokenExpiresAt || shop.tokenExpiresAt.getTime() > Date.now() + 60_000));
+}
+
+async function saveShopToken(shop: string, token: ShopifyAccessToken) {
+  const db = await prisma();
+  const existing = await findShop(shop);
+  const data = {
+    accessToken: token.accessToken,
+    refreshToken: token.refreshToken,
+    tokenExpiresAt: token.expiresAt,
+  };
+  if (existing) {
+    await db.shop.update({ where: { id: existing.id }, data });
+    return;
+  }
+  await db.shop.create({
+    data: {
+      id: shop,
+      domain: shop,
+      name: shop.replace(".myshopify.com", ""),
+      ...data,
+    },
+  });
+}
+
+async function readCookieSession(): Promise<MerchantSession | null> {
   const jar = await cookies();
   const sessionId = jar.get(SESSION_COOKIE)?.value?.trim() ?? "";
   if (!sessionId) return null;
@@ -81,6 +114,67 @@ export async function readMerchantSession(): Promise<MerchantSession | null> {
     accessToken: session.accessToken,
     expiresAt: session.expiresAt,
   };
+}
+
+async function withFreshCookieToken(session: MerchantSession): Promise<MerchantSession> {
+  const shop = await findShop(session.shop);
+  if (shopTokenIsFresh(shop) && shop?.accessToken) {
+    if (shop.accessToken !== session.accessToken) {
+      const db = await prisma();
+      await db.session.update({ where: { id: session.id }, data: { accessToken: shop.accessToken } }).catch(() => undefined);
+    }
+    return { ...session, accessToken: shop.accessToken };
+  }
+  if (!shop?.refreshToken) return session;
+  const token = await refreshAccessToken(session.shop, shop.refreshToken);
+  await saveShopToken(session.shop, token);
+  const db = await prisma();
+  await db.session.update({ where: { id: session.id }, data: { accessToken: token.accessToken } }).catch(() => undefined);
+  return { ...session, accessToken: token.accessToken };
+}
+
+export async function sessionFromIdToken(idToken: string): Promise<MerchantSession | null> {
+  const shop = shopFromIdToken(idToken);
+  if (!shop) return null;
+
+  const existing = await findShop(shop);
+  if (shopTokenIsFresh(existing) && existing?.accessToken) {
+    return {
+      id: `embedded:${shop}`,
+      shop,
+      accessToken: existing.accessToken,
+      expiresAt: existing.tokenExpiresAt ?? new Date(Date.now() + SESSION_TTL_MS),
+    };
+  }
+
+  const token = await exchangeIdToken(shop, idToken);
+  await saveShopToken(shop, token);
+  return {
+    id: `embedded:${shop}`,
+    shop,
+    accessToken: token.accessToken,
+    expiresAt: token.expiresAt ?? new Date(Date.now() + SESSION_TTL_MS),
+  };
+}
+
+export async function readMerchantSession(): Promise<MerchantSession | null> {
+  const idToken = bearerToken((await headers()).get("authorization"));
+  if (idToken) {
+    try {
+      const embedded = await sessionFromIdToken(idToken);
+      if (embedded) return embedded;
+    } catch (error) {
+      console.error("Embedded Shopify sign-in failed", error instanceof Error ? error.message : "unknown error");
+    }
+  }
+  const cookieSession = await readCookieSession();
+  if (!cookieSession) return null;
+  try {
+    return await withFreshCookieToken(cookieSession);
+  } catch (error) {
+    console.error("Shopify token refresh failed", error instanceof Error ? error.message : "unknown error");
+    return cookieSession;
+  }
 }
 
 export async function deleteMerchantSession(sessionId: string | null | undefined) {

@@ -7,6 +7,9 @@ import { getShopContext, type ShopContext } from "./shop-context";
 export function unauthorized(request?: Request) {
   const response = json({ error: "Unauthorized" }, 401);
   response.headers.append("Set-Cookie", clearSessionCookie(request));
+  if (request?.headers.get("authorization")?.toLowerCase().startsWith("bearer ")) {
+    response.headers.set("X-Shopify-Retry-Invalid-Session-Request", "1");
+  }
   return response;
 }
 

@@ -33,6 +33,7 @@ import {
   PrintIcon,
   QuestionCircleIcon,
 } from "@shopify/polaris-icons";
+import { appFetch } from "@/lib/app-fetch";
 import { LabelPreview } from "./LabelPreview";
 import { ProductThumb } from "./ProductThumb";
 import { SheetPicker } from "./SheetPicker";
@@ -131,6 +132,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   const [shopDomain, setShopDomain] = useState("");
   const [busy, setBusy] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+  const [logoUrl, setLogoUrl] = useState("");
   const [limitBanner, setLimitBanner] = useState<string | null>(null);
   const [limitTitle, setLimitTitle] = useState("Upgrade to continue");
   const [custom, setCustom] = useState({
@@ -146,10 +148,11 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   });
 
   const refresh = useCallback(async () => {
-    const response = await fetch("/api/bootstrap");
+    const response = await appFetch("/api/bootstrap");
     if (response.status === 401) {
-      window.location.href = "/";
-      return;
+      const embedded = new URLSearchParams(window.location.search).has("host");
+      if (!embedded) window.location.href = "/";
+      throw new Error("Shopify sign-in did not finish. Reopen StampTag from the store admin.");
     }
     if (!response.ok) {
       const payload = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -182,6 +185,27 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
     refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Load failed"));
   }, [refresh]);
 
+  useEffect(() => {
+    if (!data?.hasLogo) {
+      setLogoUrl("");
+      return;
+    }
+    let active = true;
+    let objectUrl = "";
+    appFetch("/api/logo")
+      .then((response) => (response.ok ? response.blob() : null))
+      .then((blob) => {
+        if (!active || !blob) return;
+        objectUrl = URL.createObjectURL(blob);
+        setLogoUrl(objectUrl);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [data?.hasLogo]);
+
 
   useEffect(() => {
     if (data?.mode === "shopify") {
@@ -191,7 +215,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
 
   useEffect(() => {
     if (!data?.features.purchaseOrders) return;
-    fetch("/api/orders")
+    appFetch("/api/orders")
       .then((response) => response.json())
       .then((payload: { orders?: OrderSummary[] }) => setOrders(payload.orders ?? []))
       .catch(() => setOrders([]));
@@ -245,7 +269,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   async function loadOrder(id: string) {
     setOrderId(id);
     if (!id) return;
-    const response = await fetch(`/api/orders/${encodeURIComponent(id)}`);
+    const response = await appFetch(`/api/orders/${encodeURIComponent(id)}`);
     const payload = (await response.json()) as { lines?: Array<{ variantId: string; quantity: number }>; error?: string };
     if (!response.ok) {
       setError(payload.error ?? "Could not load that order");
@@ -271,7 +295,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   async function uploadCsv() {
     setBusy(true);
     try {
-      const response = await fetch("/api/csv", {
+      const response = await appFetch("/api/csv", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ csv: csvText }),
@@ -318,7 +342,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
     setError(null);
     let objectUrl: string | null = null;
     try {
-      const response = await fetch("/api/print", {
+      const response = await appFetch("/api/print", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -395,7 +419,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
     }
     setBusy(true);
     try {
-      const response = await fetch("/api/barcodes/generate", {
+      const response = await appFetch("/api/barcodes/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ variantIds: targets, format: genFormat, overwriteExisting: overwrite }),
@@ -415,12 +439,12 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   async function saveTemplate() {
     const config = { ...design, presetId };
     const response = editingTemplateId
-      ? await fetch(`/api/templates/${editingTemplateId}`, {
+      ? await appFetch(`/api/templates/${editingTemplateId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name: templateName, config }),
         })
-      : await fetch("/api/templates", {
+      : await appFetch("/api/templates", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name: templateName, config, isDefault: true }),
@@ -437,10 +461,10 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
 
   async function templateAction(id: string, action: "default" | "duplicate" | "delete", name?: string) {
     if (action === "delete") {
-      await fetch(`/api/templates/${id}`, { method: "DELETE" });
+      await appFetch(`/api/templates/${id}`, { method: "DELETE" });
       if (editingTemplateId === id) setEditingTemplateId(null);
     } else if (action === "duplicate") {
-      const response = await fetch("/api/templates", {
+      const response = await appFetch("/api/templates", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ duplicateOf: id }),
@@ -448,7 +472,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
       const payload = await response.json();
       if (!response.ok) setError(payload.error ?? "Could not duplicate template");
     } else {
-      await fetch(`/api/templates/${id}`, {
+      await appFetch(`/api/templates/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isDefault: true, name }),
@@ -458,7 +482,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   }
 
   async function renameTemplate(id: string, name: string) {
-    await fetch(`/api/templates/${id}`, {
+    await appFetch(`/api/templates/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
@@ -467,7 +491,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   }
 
   async function setDemoPlan(plan: PlanId) {
-    await fetch("/api/plan", {
+    await appFetch("/api/plan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ plan }),
@@ -488,7 +512,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
     if (!file) return;
     const form = new FormData();
     form.set("file", file);
-    const response = await fetch("/api/logo", { method: "POST", body: form });
+    const response = await appFetch("/api/logo", { method: "POST", body: form });
     const payload = await response.json().catch(() => ({ error: "Logo upload failed" }));
     if (!response.ok) {
       setError(payload.error ?? "Logo upload failed");
@@ -572,7 +596,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                   {
                     content: "Sign out",
                     onAction: async () => {
-                      await fetch("/api/auth/logout", { method: "POST" });
+                      await appFetch("/api/auth/logout", { method: "POST" });
                       window.location.href = "/";
                     },
                   },
@@ -1056,7 +1080,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                       {data.hasLogo ? (
                         // Logo is served by this app for the current shop.
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src="/api/logo" alt="Store logo" style={{ maxHeight: 48 }} />
+                        logoUrl ? <img src={logoUrl} alt="Store logo" style={{ maxHeight: 48 }} /> : null
                       ) : null}
                     </BlockStack>
                   </Card>

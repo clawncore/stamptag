@@ -55,4 +55,4 @@ Use a free Render Web Service and the existing Supabase Postgres database. Do no
 7. Set `SHOPIFY_APP_URL` to the Render HTTPS address, plus `SHOPIFY_API_KEY` and `SHOPIFY_API_SECRET`, then redeploy.
 8. In this GitHub repository, add the Actions variable `APP_URL` with the Render address so the keep-alive workflow can ping `/api/health` every 5 minutes.
 
-In Shopify, set the App URL to the Render address and the allowed redirection URL to `https://YOUR-RENDER-HOST/api/auth/callback`. Leave **Embed app in Shopify admin** off until the embedded sign-in work is finished.
+In Shopify, set the App URL to the Render address and the allowed redirection URL to `https://YOUR-RENDER-HOST/api/auth/callback`. Turn **Embed app in Shopify admin** on, then release that app version. Open StampTag from the store admin after the Render deploy finishes. The embedded app signs the merchant in with a Shopify ID token, so the admin iframe does not need to jump out to the OAuth screen.

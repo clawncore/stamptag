@@ -13,10 +13,12 @@ import { exchangeAccessToken, verifyShopifyHmac } from "@/lib/shopify-oauth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function redirectHome(request: Request, sessionId?: string) {
+function redirectHome(request: Request, sessionId?: string, shop?: string) {
+  const apiKey = process.env.SHOPIFY_API_KEY?.trim() ?? "";
+  const location = shop && apiKey ? `https://${shop}/admin/apps/${apiKey}` : "/";
   const response = new Response(null, {
     status: 302,
-    headers: { Location: "/", "Cache-Control": "private, no-store" },
+    headers: { Location: location, "Cache-Control": "private, no-store" },
   });
   if (sessionId) response.headers.append("Set-Cookie", sessionCookie(sessionId, request));
   response.headers.append("Set-Cookie", clearOauthStateCookie(request));
@@ -83,7 +85,7 @@ async function finishShopifySignIn(request: Request) {
   if (stored?.sessionId) {
     const existing = await db.session.findUnique({ where: { id: stored.sessionId } });
     if (existing?.accessToken && existing.expiresAt && existing.expiresAt.getTime() > Date.now()) {
-      return redirectHome(request, existing.id);
+      return redirectHome(request, existing.id, shop);
     }
   }
 
@@ -114,18 +116,29 @@ async function finishShopifySignIn(request: Request) {
     if (existingShop) {
       await db.shop.update({
         where: { id: existingShop.id },
-        data: { accessToken: token.accessToken },
+        data: {
+          accessToken: token.accessToken,
+          refreshToken: token.refreshToken,
+          tokenExpiresAt: token.expiresAt,
+        },
       });
     } else {
       await db.shop.create({
-        data: { id: shop, domain: shop, name: shop.replace(".myshopify.com", ""), accessToken: token.accessToken },
+        data: {
+          id: shop,
+          domain: shop,
+          name: shop.replace(".myshopify.com", ""),
+          accessToken: token.accessToken,
+          refreshToken: token.refreshToken,
+          tokenExpiresAt: token.expiresAt,
+        },
       });
     }
     await db.oAuthState.update({
       where: { id: state },
       data: { sessionId, consumedAt: new Date() },
     });
-    return redirectHome(request, sessionId);
+    return redirectHome(request, sessionId, shop);
   } catch {
     return restartAuth(shop);
   }

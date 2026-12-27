@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { headers } from "next/headers";
 import "@shopify/polaris/build/esm/styles.css";
 import "./globals.css";
 
@@ -14,9 +15,15 @@ export const metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const apiKey = process.env.SHOPIFY_API_KEY?.trim() ?? "";
+  const embedded = (await headers()).get("x-stamptag-embedded") === "1";
   return (
     <html lang="en">
+      <head>
+        {apiKey && embedded ? <meta name="shopify-api-key" content={apiKey} /> : null}
+        {apiKey && embedded ? <script src="https://cdn.shopify.com/shopifycloud/app-bridge.js" /> : null}
+      </head>
       <body>{children}</body>
     </html>
   );

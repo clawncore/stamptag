@@ -16,6 +16,8 @@ model Shop {
   name        String
   plan        String   @default("free")
   accessToken String?
+  refreshToken String?
+  tokenExpiresAt DateTime?
   currency    String   @default("USD")
   logoData    String?
   logoMime    String?

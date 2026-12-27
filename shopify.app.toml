@@ -3,7 +3,7 @@
 name = "StampTag"
 client_id = "REPLACE_WITH_SHOPIFY_API_KEY"
 application_url = "https://REPLACE_WITH_APP_HOST"
-embedded = false
+embedded = true
 
 [access_scopes]
 scopes = "read_products,write_products,read_inventory,read_locations,read_inventory_transfers,read_inventory_purchase_orders"

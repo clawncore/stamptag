@@ -3,12 +3,17 @@ import { randomUUID } from "node:crypto";
 
 const cookieJar = vi.hoisted(() => new Map<string, string>());
 
+const requestHeaders = vi.hoisted(() => new Map<string, string>());
+
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (name: string) => (cookieJar.has(name) ? { name, value: cookieJar.get(name) } : undefined),
     set: (name: string, value: string) => {
       cookieJar.set(name, value);
     },
+  }),
+  headers: async () => ({
+    get: (name: string) => requestHeaders.get(name.toLowerCase()) ?? null,
   }),
 }));
 
@@ -43,6 +48,7 @@ async function resetDb() {
 
 beforeEach(async () => {
   cookieJar.clear();
+  requestHeaders.clear();
   process.env.NODE_ENV = "test";
   delete process.env.ALLOW_DEMO_MODE;
   delete process.env.ALLOW_DEMO_WRITES;
@@ -310,7 +316,10 @@ describe("rate limits and webhooks", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type") ?? "").toContain("text/html");
     expect(response.headers.get("location")).toBeNull();
-    expect(await response.text()).toContain("window.top.location.href");
+    const html = await response.text();
+    expect(html).toContain("Continue to Shopify");
+    expect(html).toContain('target="_top"');
+    expect(html).not.toContain("window.top.location.href");
     expect(response.headers.get("set-cookie") ?? "").toContain(`${OAUTH_STATE_COOKIE}=`);
   });
 
@@ -411,7 +420,71 @@ describe("rate limits and webhooks", () => {
     params.set("hmac", createHmac("sha256", "test-secret").update(message).digest("hex"));
     const response = await callback(new Request(`http://localhost/api/auth/callback?${params.toString()}`));
     expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe("/");
+    expect(response.headers.get("location")).toBe("https://northline-supply.myshopify.com/admin/apps/test-key");
     expect(response.headers.get("set-cookie") ?? "").toContain(`label_session=${sessionId}`);
+  });
+
+  it("accepts a signed Shopify ID token for the embedded app", async () => {
+    process.env.SHOPIFY_API_KEY = "test-key";
+    process.env.SHOPIFY_API_SECRET = "test-secret";
+    const { shopFromIdToken } = await import("../src/lib/shopify-id-token");
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const header = encode({ alg: "HS256", typ: "JWT" });
+    const payload = encode({
+      aud: "test-key",
+      dest: "https://northline-supply.myshopify.com",
+      iss: "https://northline-supply.myshopify.com/admin",
+      exp: Math.floor(Date.now() / 1000) + 60,
+      nbf: Math.floor(Date.now() / 1000) - 5,
+    });
+    const signature = createHmac("sha256", "test-secret").update(`${header}.${payload}`).digest("base64url");
+    expect(shopFromIdToken(`${header}.${payload}.${signature}`)).toBe("northline-supply.myshopify.com");
+    expect(shopFromIdToken(`${header}.${payload}.aaaa`)).toBeNull();
+  });
+
+  it("loads the embedded shop from a Shopify ID token without a cookie session", async () => {
+    process.env.SHOPIFY_API_KEY = "test-key";
+    process.env.SHOPIFY_API_SECRET = "test-secret";
+    const db = await prisma();
+    await db.shop.deleteMany({ where: { domain: "northline-supply.myshopify.com" } });
+    await db.shop.create({
+      data: {
+        id: "northline-supply.myshopify.com",
+        domain: "northline-supply.myshopify.com",
+        name: "Northline",
+        accessToken: "embedded-token",
+      },
+    });
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const header = encode({ alg: "HS256", typ: "JWT" });
+    const payload = encode({
+      aud: "test-key",
+      dest: "https://northline-supply.myshopify.com",
+      iss: "https://northline-supply.myshopify.com/admin",
+      exp: Math.floor(Date.now() / 1000) + 60,
+      nbf: Math.floor(Date.now() / 1000) - 5,
+    });
+    const signature = createHmac("sha256", "test-secret").update(`${header}.${payload}`).digest("base64url");
+    requestHeaders.set("authorization", `Bearer ${header}.${payload}.${signature}`);
+    const response = await bootstrap(new Request("http://localhost/api/bootstrap"));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.mode).toBe("shopify");
+    expect(body.shop.domain).toBe("northline-supply.myshopify.com");
+    await db.shop.deleteMany({ where: { domain: "northline-supply.myshopify.com" } });
+  });
+
+  it("asks App Bridge to retry when an embedded ID token is rejected", async () => {
+    process.env.NODE_ENV = "production";
+    process.env.SHOPIFY_API_KEY = "test-key";
+    process.env.SHOPIFY_API_SECRET = "test-secret";
+    requestHeaders.set("authorization", "Bearer not-a-token");
+    const response = await bootstrap(
+      new Request("http://localhost/api/bootstrap", {
+        headers: { authorization: "Bearer not-a-token" },
+      }),
+    );
+    expect(response.status).toBe(401);
+    expect(response.headers.get("X-Shopify-Retry-Invalid-Session-Request")).toBe("1");
   });
 });
