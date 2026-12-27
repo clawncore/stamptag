@@ -31,9 +31,14 @@ export async function GET(request: Request) {
     const db = await prisma();
     await db.oAuthState.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } } });
     await db.oAuthState.create({ data: { id: state, shop } });
-    const response = Response.redirect(buildAuthorizeUrl(shop, state));
-    response.headers.append("Set-Cookie", oauthStateCookie(state, shop, request));
-    return response;
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: buildAuthorizeUrl(shop, state),
+        "Cache-Control": "private, no-store",
+        "Set-Cookie": oauthStateCookie(state, shop, request),
+      },
+    });
   } catch (error) {
     console.error("Shopify sign-in start failed", error instanceof Error ? error.message : "unknown error");
     return connectRedirect("Shopify sign-in did not start. Try connecting the store again.");

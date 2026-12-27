@@ -24,6 +24,7 @@ import { POST as matchCsv } from "../src/app/api/csv/route";
 import { GET as listOrders } from "../src/app/api/orders/route";
 import { GET as readOrder } from "../src/app/api/orders/[id]/route";
 import { POST as logout } from "../src/app/api/auth/logout/route";
+import { GET as startAuth } from "../src/app/api/auth/route";
 import { GET as callback } from "../src/app/api/auth/callback/route";
 import { POST as compliance } from "../src/app/api/webhooks/compliance/route";
 import { createHmac } from "node:crypto";
@@ -231,6 +232,16 @@ describe("rate limits and webhooks", () => {
       }),
     );
     expect(response.status).toBe(401);
+  });
+
+  it("starts Shopify sign-in and sets the OAuth state cookie", async () => {
+    process.env.SHOPIFY_API_KEY = "test-key";
+    process.env.SHOPIFY_API_SECRET = "test-secret";
+    process.env.SHOPIFY_APP_URL = "https://barcode-labels-ccda.apps.grok.bot";
+    const response = await startAuth(new Request("http://localhost/api/auth?shop=northline-supply.myshopify.com"));
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location") ?? "").toContain("https://northline-supply.myshopify.com/admin/oauth/authorize?");
+    expect(response.headers.get("set-cookie") ?? "").toContain(`${OAUTH_STATE_COOKIE}=`);
   });
 
   it("restarts Shopify sign-in when a valid callback has no matching OAuth state", async () => {
