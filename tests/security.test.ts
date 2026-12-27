@@ -29,7 +29,7 @@ import { POST as compliance } from "../src/app/api/webhooks/compliance/route";
 import { createHmac } from "node:crypto";
 import { demoModeAllowed, demoWritesAllowed } from "../src/lib/demo-mode";
 import { prisma } from "../src/lib/db";
-import { SESSION_COOKIE } from "../src/lib/session";
+import { OAUTH_STATE_COOKIE, SESSION_COOKIE } from "../src/lib/session";
 
 const originalEnv = { ...process.env };
 
@@ -253,7 +253,7 @@ describe("rate limits and webhooks", () => {
     expect(response.headers.get("location")).toBe("/api/auth?shop=northline-supply.myshopify.com");
   });
 
-  it("replays a finished OAuth callback onto the same merchant session", async () => {
+  it("does not reuse a merchant session from a replayed OAuth callback without the sign-in cookie", async () => {
     process.env.SHOPIFY_API_KEY = "test-key";
     process.env.SHOPIFY_API_SECRET = "test-secret";
     process.env.SHOPIFY_APP_URL = "https://barcode-labels-ccda.apps.grok.bot";
@@ -276,6 +276,47 @@ describe("rate limits and webhooks", () => {
         consumedAt: new Date(),
       },
     });
+    const params = new URLSearchParams({
+      shop: "northline-supply.myshopify.com",
+      code: "abc",
+      state: "used-state",
+      timestamp: "1",
+    });
+    const message = [...params.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => `${key}=${value}`)
+      .join("&");
+    params.set("hmac", createHmac("sha256", "test-secret").update(message).digest("hex"));
+    const response = await callback(new Request(`http://localhost/api/auth/callback?${params.toString()}`));
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("/api/auth?shop=northline-supply.myshopify.com");
+    expect(response.headers.get("set-cookie") ?? "").not.toContain(`label_session=${sessionId}`);
+  });
+
+  it("reuses a finished OAuth session only when the sign-in cookie matches", async () => {
+    process.env.SHOPIFY_API_KEY = "test-key";
+    process.env.SHOPIFY_API_SECRET = "test-secret";
+    process.env.SHOPIFY_APP_URL = "https://barcode-labels-ccda.apps.grok.bot";
+    const db = await prisma();
+    const sessionId = randomUUID();
+    await db.session.create({
+      data: {
+        id: sessionId,
+        shop: "northline-supply.myshopify.com",
+        state: "used-state",
+        accessToken: "token",
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    await db.oAuthState.create({
+      data: {
+        id: "used-state",
+        shop: "northline-supply.myshopify.com",
+        sessionId,
+        consumedAt: new Date(),
+      },
+    });
+    cookieJar.set(OAUTH_STATE_COOKIE, "used-state.northline-supply.myshopify.com");
     const params = new URLSearchParams({
       shop: "northline-supply.myshopify.com",
       code: "abc",

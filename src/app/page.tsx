@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { ConnectStore } from "@/components/ConnectStore";
 import { LabelApp } from "@/components/LabelApp";
 import { demoModeAllowed } from "@/lib/demo-mode";
-import { readMerchantSession } from "@/lib/session";
+import { readMerchantSession, type MerchantSession } from "@/lib/session";
 import { isValidShopDomain, normalizeShopDomain, shopifyConfigured } from "@/lib/shopify-config";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,12 @@ export default async function HomePage({
 }) {
   const params = await searchParams;
   const shop = normalizeShopDomain(params.shop ?? "");
-  const session = await readMerchantSession();
+  let session: MerchantSession | null = null;
+  try {
+    session = await readMerchantSession();
+  } catch (error) {
+    console.error("Could not read the merchant session", error instanceof Error ? error.message : "unknown error");
+  }
   if (!session && shopifyConfigured() && isValidShopDomain(shop)) {
     redirect(`/api/auth?shop=${encodeURIComponent(shop)}`);
   }

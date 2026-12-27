@@ -44,6 +44,17 @@ function connectError(message: string) {
 }
 
 export async function GET(request: Request) {
+  try {
+    return await finishShopifySignIn(request);
+  } catch (error) {
+    console.error("Shopify callback failed", error instanceof Error ? error.message : "unknown error");
+    const shop = new URL(request.url).searchParams.get("shop")?.trim().toLowerCase() ?? "";
+    if (isValidShopDomain(shop)) return restartAuth(shop);
+    return connectError("Shopify sign-in did not finish. Try connecting the store again.");
+  }
+}
+
+async function finishShopifySignIn(request: Request) {
   const limited = await enforceRateLimit(request, "auth-callback", 20);
   if (limited) return limited;
   if (!shopifyConfigured()) {
@@ -65,6 +76,9 @@ export async function GET(request: Request) {
   const stored = await db.oAuthState.findUnique({ where: { id: state } });
   const cookieState = await readOauthStateCookie();
   const cookieMatches = cookieState?.state === state && cookieState.shop === shop;
+  if (!cookieMatches) {
+    return restartAuth(shop);
+  }
 
   if (stored?.sessionId) {
     const existing = await db.session.findUnique({ where: { id: stored.sessionId } });
@@ -73,13 +87,9 @@ export async function GET(request: Request) {
     }
   }
 
-  const stateMatches = Boolean(stored && stored.shop === shop && !stored.consumedAt) || cookieMatches;
+  const stateMatches = Boolean(stored && stored.shop === shop && !stored.consumedAt);
   if (!stateMatches) {
     return restartAuth(shop);
-  }
-
-  if (!stored) {
-    await db.oAuthState.create({ data: { id: state, shop } });
   }
 
   try {

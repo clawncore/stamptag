@@ -16,21 +16,26 @@ function connectRedirect(message?: string) {
 }
 
 export async function GET(request: Request) {
-  const limited = await enforceRateLimit(request, "auth", 20);
-  if (limited) return limited;
-  if (!shopifyConfigured() || !shopifyAppUrl()) {
-    return connectRedirect("Shopify connection is not configured on this server yet.");
-  }
-  const shop = normalizeShopDomain(new URL(request.url).searchParams.get("shop") ?? "");
-  if (!isValidShopDomain(shop)) {
-    return connectRedirect("Enter a shop domain like example.myshopify.com");
-  }
+  try {
+    const limited = await enforceRateLimit(request, "auth", 20);
+    if (limited) return limited;
+    if (!shopifyConfigured() || !shopifyAppUrl()) {
+      return connectRedirect("Shopify connection is not configured on this server yet.");
+    }
+    const shop = normalizeShopDomain(new URL(request.url).searchParams.get("shop") ?? "");
+    if (!isValidShopDomain(shop)) {
+      return connectRedirect("Enter a shop domain like example.myshopify.com");
+    }
 
-  const state = createOAuthState();
-  const db = await prisma();
-  await db.oAuthState.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } } });
-  await db.oAuthState.create({ data: { id: state, shop } });
-  const response = Response.redirect(buildAuthorizeUrl(shop, state));
-  response.headers.append("Set-Cookie", oauthStateCookie(state, shop, request));
-  return response;
+    const state = createOAuthState();
+    const db = await prisma();
+    await db.oAuthState.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } } });
+    await db.oAuthState.create({ data: { id: state, shop } });
+    const response = Response.redirect(buildAuthorizeUrl(shop, state));
+    response.headers.append("Set-Cookie", oauthStateCookie(state, shop, request));
+    return response;
+  } catch (error) {
+    console.error("Shopify sign-in start failed", error instanceof Error ? error.message : "unknown error");
+    return connectRedirect("Shopify sign-in did not start. Try connecting the store again.");
+  }
 }
