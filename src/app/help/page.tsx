@@ -20,7 +20,7 @@ export default function HelpPage() {
       <h2>Quick start</h2>
       <ol>
         <li>
-          <strong>Open StampTag in its own browser tab.</strong> Use https://barcode-labels-ccda.apps.grok.bot. In the Shopify Dev Dashboard, open StampTag, create a version, turn off Embed app in Shopify admin, and release that version. After that, opening StampTag from the store Apps list opens it in a new tab.
+          <strong>Install StampTag, then open it in its own browser tab.</strong> The install page is the StampTag home page. Enter the store domain and approve the Shopify permissions. In the Shopify Dev Dashboard, open StampTag, create a version, turn off Embed app in Shopify admin, and release that version. After that, opening StampTag from the store Apps list opens it in a new tab.
         </li>
         <li>
           <strong>Pick products or a purchase order.</strong> Search by title, SKU, or barcode, filter by collection, or

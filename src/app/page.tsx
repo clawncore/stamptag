@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { ConnectStore } from "@/components/ConnectStore";
+import { AppListing } from "@/components/AppListing";
 import { LabelApp } from "@/components/LabelApp";
 import { demoModeAllowed } from "@/lib/demo-mode";
 import { readMerchantSession, type MerchantSession } from "@/lib/session";
@@ -23,8 +23,11 @@ export default async function HomePage({
   if (!session && shopifyConfigured() && isValidShopDomain(shop)) {
     redirect(`/api/auth?shop=${encodeURIComponent(shop)}`);
   }
+  if (!session && params.error?.trim()) {
+    redirect(`/connect?error=${encodeURIComponent(params.error.trim())}`);
+  }
   if (!session && !demoModeAllowed()) {
-    return <ConnectStore configured={shopifyConfigured()} error={params.error?.trim() || ""} />;
+    return <AppListing />;
   }
   return <LabelApp connectedShop={session?.shop ?? null} />;
 }

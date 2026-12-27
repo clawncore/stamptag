@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function connectRedirect(message?: string) {
-  const location = message ? `/?error=${encodeURIComponent(message)}` : "/";
+  const location = message ? `/connect?error=${encodeURIComponent(message)}` : "/connect";
   return new Response(null, {
     status: 302,
     headers: { Location: location, "Cache-Control": "private, no-store" },

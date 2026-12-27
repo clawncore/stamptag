@@ -11,8 +11,11 @@ export function ConnectStore({ configured, error = "" }: { configured: boolean; 
     <main className="connect-shell">
       <section className="connect-card">
         <img src="/stamptag-icon.png" alt="" width={40} height={40} />
-        <h1>Connect your Shopify store</h1>
-        <p>StampTag prints barcode and price-tag labels for a signed-in Shopify store. Enter the store domain to continue.</p>
+        <h1>Install StampTag</h1>
+        <p>Enter your Shopify store domain to install StampTag and print barcode and price-tag labels.</p>
+        <p>
+          <a href="/listing">Back to StampTag</a>
+        </p>
         <form
           action="/api/auth"
           method="get"

@@ -37,7 +37,7 @@ function connectError(message: string) {
   return new Response(null, {
     status: 302,
     headers: {
-      Location: `/?error=${encodeURIComponent(message)}`,
+      Location: `/connect?error=${encodeURIComponent(message)}`,
       "Cache-Control": "private, no-store",
     },
   });

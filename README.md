@@ -1,6 +1,6 @@
 # StampTag
 
-Barcode and price-tag labels for a Shopify catalog. Production asks the merchant to connect a store and never serves a shared writable sample catalog.
+Barcode and price-tag labels for a Shopify catalog. Production shows the StampTag install listing, then asks the merchant to connect a store. It never serves a shared writable sample catalog.
 
 ## What merchants can do
 
@@ -25,7 +25,7 @@ npm test
 npm run dev
 ```
 
-Open `http://127.0.0.1:3000`. `npm run dev` enables the local sample store. Production shows the connect screen until a merchant signs in.
+Open `http://127.0.0.1:3000`. `npm run dev` enables the local sample store. The install listing is at `/listing`. Production shows that listing until a merchant signs in.
 
 ## Shopify connection
 

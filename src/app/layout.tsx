@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata = {
   title: "StampTag",
-  description: "StampTag barcode and price-tag labels for Shopify products, purchase orders, and CSV files.",
+  description: "Install StampTag to print barcode and price-tag labels for Shopify products, purchase orders, and CSV files.",
   icons: {
     icon: [
       { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
