@@ -135,8 +135,9 @@ body {
 }
 
 .variant-row {
+  --variant-indent: 70px;
   display: grid;
-  grid-template-columns: minmax(160px, 1.3fr) minmax(150px, 1fr) minmax(168px, 210px) 88px;
+  grid-template-columns: minmax(220px, 1.2fr) minmax(190px, 0.9fr) 372px 88px;
   grid-template-areas: "heading details status qty";
   gap: 8px 12px;
   align-items: center;
@@ -174,6 +175,25 @@ body {
   align-items: center;
   min-width: 0;
   min-height: 28px;
+}
+
+.variant-row .variant-status {
+  display: grid;
+  grid-template-columns: 7.5rem 8.75rem 5.9rem;
+  justify-content: start;
+  gap: 6px;
+}
+
+.variant-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 28px;
+}
+
+.variant-qty .Polaris-TextField,
+.variant-qty .Polaris-TextField__Input {
+  width: 100%;
 }
 
 .variant-qty {
@@ -267,13 +287,31 @@ body {
 
 @media (max-width: 1100px) {
   .variant-row {
-    grid-template-columns: minmax(0, 1fr) minmax(168px, 220px) 88px;
+    grid-template-columns: minmax(0, 1fr) 88px;
     grid-template-areas:
-      "heading status qty"
-      "details details details";
+      "heading qty"
+      "details details"
+      "status status";
   }
 
-  .variant-row-head .variant-details {
+  .variant-row:not(.variant-row-head) .variant-details,
+  .variant-row:not(.variant-row-head) .variant-status {
+    padding-left: var(--variant-indent);
+  }
+
+  .variant-row:not(.variant-row-head) .variant-status {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .variant-slot:empty {
+    display: none;
+  }
+
+  .variant-row-head .variant-details,
+  .variant-row-head .variant-status {
     display: none;
   }
 }
@@ -296,6 +334,20 @@ body {
       "heading qty"
       "details details"
       "status status";
+  }
+
+  .variant-row:not(.variant-row-head) .variant-details,
+  .variant-row:not(.variant-row-head) .variant-status {
+    padding-left: var(--variant-indent);
+  }
+
+  .variant-row:not(.variant-row-head) .variant-status {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .variant-slot:empty {
+    display: none;
   }
 
   .variant-row-head .variant-details,
@@ -329,15 +381,45 @@ body {
   container-type: inline-size;
 }
 
-@container (max-width: 760px) {
+@container (max-width: 860px) {
+  .print-main .filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 520px) {
+  .print-main .filter-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@container (max-width: 1040px) {
   .print-main .variant-row {
-    grid-template-columns: minmax(0, 1fr) minmax(150px, 220px) 88px;
+    grid-template-columns: minmax(0, 1fr) 88px;
     grid-template-areas:
-      "heading status qty"
-      "details details details";
+      "heading qty"
+      "details details"
+      "status status";
   }
 
-  .print-main .variant-row-head .variant-details {
+  .print-main .variant-row:not(.variant-row-head) .variant-details,
+  .print-main .variant-row:not(.variant-row-head) .variant-status {
+    padding-left: var(--variant-indent);
+  }
+
+  .print-main .variant-row:not(.variant-row-head) .variant-status {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .print-main .variant-slot:empty {
+    display: none;
+  }
+
+  .print-main .variant-row-head .variant-details,
+  .print-main .variant-row-head .variant-status {
     display: none;
   }
 }
@@ -352,9 +434,22 @@ body {
       "status status";
   }
 
-  .print-main .variant-status,
-  .variant-status {
+  .print-main .variant-row:not(.variant-row-head) .variant-details,
+  .print-main .variant-row:not(.variant-row-head) .variant-status,
+  .variant-row:not(.variant-row-head) .variant-details,
+  .variant-row:not(.variant-row-head) .variant-status {
+    padding-left: var(--variant-indent);
+  }
+
+  .print-main .variant-row:not(.variant-row-head) .variant-status,
+  .variant-row:not(.variant-row-head) .variant-status {
+    display: flex;
     flex-wrap: wrap;
+  }
+
+  .print-main .variant-slot:empty,
+  .variant-slot:empty {
+    display: none;
   }
 
   .print-main .variant-row-head .variant-details,

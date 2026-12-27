@@ -903,7 +903,11 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                             </Text>
                           </div>
                           <span className="variant-details">Details</span>
-                          <span className="variant-status">Status</span>
+                          <span className="variant-status">
+                            <span className="variant-slot variant-slot-flag" />
+                            <span className="variant-slot variant-slot-print">Status</span>
+                            <span className="variant-slot variant-slot-again" />
+                          </span>
                           <span className="variant-qty">Qty</span>
                         </div>
                         {visible.length === 0 ? (
@@ -934,12 +938,16 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                                 {variant.sku || "No SKU"} · {variant.barcode || "No barcode"} · stock {variant.inventoryQuantity}
                               </div>
                               <div className="variant-status">
-                                {!variant.barcode ? <Badge tone="attention">Missing barcode</Badge> : null}
-                                <Badge tone={printedCount(data?.printed, variant.id) > 0 ? "success" : "info"}>
-                                  {printedBadge(data?.printed?.[variant.id])}
-                                </Badge>
-                                {printedCount(data?.printed, variant.id) > 0 ? (
-                                  <span onClick={(event) => event.stopPropagation()}>
+                                <span className="variant-slot variant-slot-flag">
+                                  {!variant.barcode ? <Badge tone="attention">Missing barcode</Badge> : null}
+                                </span>
+                                <span className="variant-slot variant-slot-print">
+                                  <Badge tone={printedCount(data?.printed, variant.id) > 0 ? "success" : "info"}>
+                                    {printedBadge(data?.printed?.[variant.id])}
+                                  </Badge>
+                                </span>
+                                <span className="variant-slot variant-slot-again" onClick={(event) => event.stopPropagation()}>
+                                  {printedCount(data?.printed, variant.id) > 0 ? (
                                     <Button
                                       size="slim"
                                       onClick={() => {
@@ -949,8 +957,8 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                                     >
                                       Print again
                                     </Button>
-                                  </span>
-                                ) : null}
+                                  ) : null}
+                                </span>
                               </div>
                               <div className="variant-qty">
                                 <span onClick={(event) => event.stopPropagation()}>
