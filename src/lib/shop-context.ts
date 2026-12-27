@@ -22,18 +22,36 @@ export type ShopContext = {
 
 export async function ensureShop(context: Omit<ShopContext, "plan" | "hasLogo"> & { plan?: PlanId }) {
   const db = await prisma();
-  const existing = await db.shop.findUnique({ where: { id: context.shopId } });
-  if (existing) return existing;
-  return db.shop.create({
-    data: {
-      id: context.shopId,
-      domain: context.domain,
-      name: context.name,
-      currency: context.currency,
-      plan: context.plan ?? "free",
-      accessToken: context.accessToken,
-    },
-  });
+  const existing =
+    (await db.shop.findUnique({ where: { id: context.shopId } })) ??
+    (context.domain ? await db.shop.findUnique({ where: { domain: context.domain } }) : null);
+  if (existing) {
+    if (context.accessToken && existing.accessToken !== context.accessToken) {
+      return db.shop.update({
+        where: { id: existing.id },
+        data: { accessToken: context.accessToken },
+      });
+    }
+    return existing;
+  }
+  try {
+    return await db.shop.create({
+      data: {
+        id: context.shopId,
+        domain: context.domain,
+        name: context.name,
+        currency: context.currency,
+        plan: context.plan ?? "free",
+        accessToken: context.accessToken,
+      },
+    });
+  } catch (error) {
+    const raced =
+      (await db.shop.findUnique({ where: { id: context.shopId } })) ??
+      (context.domain ? await db.shop.findUnique({ where: { domain: context.domain } }) : null);
+    if (raced) return raced;
+    throw error;
+  }
 }
 
 export async function getShopContext(): Promise<ShopContext> {

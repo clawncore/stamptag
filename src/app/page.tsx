@@ -26,5 +26,5 @@ export default async function HomePage({
   if (!session && !demoModeAllowed()) {
     return <ConnectStore configured={shopifyConfigured()} error={params.error?.trim() || ""} />;
   }
-  return <LabelApp />;
+  return <LabelApp connectedShop={session?.shop ?? null} />;
 }

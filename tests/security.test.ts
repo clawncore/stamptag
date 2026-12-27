@@ -144,6 +144,60 @@ describe("merchant sessions", () => {
     expect(await db.session.findUnique({ where: { id } })).toBeNull();
   });
 
+  it("keeps a signed-in shop connected when the Shopify catalog cannot be loaded", async () => {
+    const db = await prisma();
+    const id = randomUUID();
+    await db.session.create({
+      data: {
+        id,
+        shop: "stamptag-connected.myshopify.com",
+        state: "state",
+        accessToken: "token",
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    cookieJar.set(SESSION_COOKIE, id);
+    const response = await bootstrap(new Request("http://localhost/api/bootstrap"));
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.mode).toBe("shopify");
+    expect(payload.shop.domain).toBe("stamptag-connected.myshopify.com");
+    expect(payload.catalog).toEqual([]);
+    expect(payload.catalogError).toMatch(/Shopify store/);
+    await db.shop.deleteMany({ where: { domain: "stamptag-connected.myshopify.com" } });
+  });
+
+  it("loads a signed-in shop when that domain already belongs to another shop row", async () => {
+    const db = await prisma();
+    await db.shop.upsert({
+      where: { id: "legacy-shop" },
+      create: {
+        id: "legacy-shop",
+        domain: "legacy-connected.myshopify.com",
+        name: "Legacy",
+        accessToken: "old-token",
+      },
+      update: { domain: "legacy-connected.myshopify.com" },
+    });
+    const id = randomUUID();
+    await db.session.create({
+      data: {
+        id,
+        shop: "legacy-connected.myshopify.com",
+        state: "state",
+        accessToken: "token",
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    cookieJar.set(SESSION_COOKIE, id);
+    const response = await bootstrap(new Request("http://localhost/api/bootstrap"));
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.mode).toBe("shopify");
+    expect(payload.shop.domain).toBe("legacy-connected.myshopify.com");
+    await db.shop.deleteMany({ where: { domain: "legacy-connected.myshopify.com" } });
+  });
+
   it("invalidates the server session on logout", async () => {
     const db = await prisma();
     const id = randomUUID();

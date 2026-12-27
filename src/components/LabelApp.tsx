@@ -89,6 +89,7 @@ type Bootstrap = {
   presets: LabelPreset[];
   collections: Array<{ id: string; title: string }>;
   catalog: CatalogVariant[];
+  catalogError?: string | null;
   duplicates: DuplicateGroup[];
   templates: Template[];
   defaultDesign: LabelDesign;
@@ -106,7 +107,7 @@ type View = "print" | "barcodes" | "templates" | "plan" | "connect";
 
 const SAMPLE_CSV = "SKU,quantity\nHLS-L,2\nMUG-12-SLATE,3\nMISSING-SKU,1\n012345678905,1\n";
 
-export function LabelApp() {
+export function LabelApp({ connectedShop = null }: { connectedShop?: string | null }) {
   const [view, setView] = useState<View>("print");
   const [data, setData] = useState<Bootstrap | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +157,7 @@ export function LabelApp() {
     }
     const payload = (await response.json()) as Bootstrap;
     setData(payload);
+    if (payload.catalogError) setError(payload.catalogError);
     const defaults = payload.templates.find((template) => template.isDefault);
     if (defaults?.config) {
       setDesign({
@@ -180,9 +182,12 @@ export function LabelApp() {
     refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Load failed"));
   }, [refresh]);
 
+
   useEffect(() => {
-    setError(null);
-  }, [view]);
+    if (data?.mode === "shopify") {
+      setCsvText((current) => (current === SAMPLE_CSV ? "SKU,quantity\n" : current));
+    }
+  }, [data?.mode]);
 
   useEffect(() => {
     if (!data?.features.purchaseOrders) return;
@@ -212,6 +217,7 @@ export function LabelApp() {
     });
   }, [collectionId, data?.catalog, query]);
 
+  const signedInShop = data?.mode === "shopify" ? data.shop.domain : connectedShop;
   const labelCount = Object.values(quantities).reduce((sum, value) => sum + (value > 0 ? value : 0), 0);
   const previewVariant = visible.find((variant) => (quantities[variant.id] ?? 0) > 0) ?? visible[0] ?? null;
   const missing = (data?.catalog ?? []).filter((variant) => !variant.barcode.trim());
@@ -504,7 +510,7 @@ export function LabelApp() {
           { label: "Barcodes", icon: BarcodeIcon, selected: view === "barcodes", onClick: () => { setView("barcodes"); setMobileNav(false); } },
           { label: "Templates", icon: NoteIcon, selected: view === "templates", onClick: () => { setView("templates"); setMobileNav(false); } },
           { label: "Plans & Usage", icon: PlanIcon, selected: view === "plan", onClick: () => { setView("plan"); setMobileNav(false); } },
-          { label: "Connect Shopify", icon: ConnectIcon, selected: view === "connect", onClick: () => { setView("connect"); setMobileNav(false); } },
+          { label: signedInShop ? "Store" : "Connect Shopify", icon: ConnectIcon, selected: view === "connect", onClick: () => { setView("connect"); setMobileNav(false); } },
           { label: "How to Use", icon: QuestionCircleIcon, onClick: () => { window.location.href = "/help"; } },
         ]}
       />
@@ -530,7 +536,9 @@ export function LabelApp() {
           subtitle={
             data
               ? `Barcode & Price-Tag Labels · ${data.mode === "demo" ? "Sample store" : data.mode === "setup" ? "Connect a store" : data.shop.domain}`
-              : "Barcode & Price-Tag Labels"
+              : signedInShop
+                ? `Barcode & Price-Tag Labels · ${signedInShop}`
+                : "Barcode & Price-Tag Labels"
           }
         >
           <div className={view === "print" ? "print-view" : undefined}>
@@ -557,7 +565,7 @@ export function LabelApp() {
                     </Button>
                   </>
                 ) : null}
-                {data?.mode === "shopify" ? (
+                {signedInShop ? (
                   <Button
                     size="large"
                     onClick={async () => {
@@ -570,6 +578,13 @@ export function LabelApp() {
                 ) : null}
               </div>
             </div>
+            {signedInShop && view !== "connect" ? (
+              <Banner tone="success" title="Connected to Shopify">
+                <p>
+                  {signedInShop} is signed in. Choose products on Print labels to print barcode and price tags from this store.
+                </p>
+              </Banner>
+            ) : null}
             {data?.mode === "demo" ? (
               <Banner tone="info" title="Sample store is ready">
                 <p>
@@ -717,7 +732,7 @@ export function LabelApp() {
                           </Button>
                           <Button
                             onClick={() => {
-                              const blob = new Blob([SAMPLE_CSV], { type: "text/csv" });
+                              const blob = new Blob([data?.mode === "shopify" ? "SKU,quantity\n" : SAMPLE_CSV], { type: "text/csv" });
                               const url = URL.createObjectURL(blob);
                               const link = document.createElement("a");
                               link.href = url;
@@ -1042,19 +1057,35 @@ export function LabelApp() {
             {view === "connect" ? (
               <Card>
                 <BlockStack gap="300">
-                  <Text as="h2" variant="headingMd">
-                    Connect to Shopify
-                  </Text>
-                  <Text as="p">
-                    The app runs on the sample store until SHOPIFY_API_KEY and SHOPIFY_API_SECRET are set. Do not paste a store password here. Connection uses Shopify OAuth.
-                  </Text>
-                  <Text as="p">1. Create the app in the Shopify Partner Dashboard.</Text>
-                  <Text as="p">2. Set the app URL and redirect URL to this app, with callback path /api/auth/callback.</Text>
-                  <Text as="p">3. Grant read_products, write_products, read_inventory, read_locations, read_inventory_transfers, and read_inventory_purchase_orders.</Text>
-                  <Text as="p">4. Set SHOPIFY_API_KEY, SHOPIFY_API_SECRET, SHOPIFY_APP_URL, and DATABASE_URL.</Text>
-                  <Button variant="primary" onClick={() => setConnectOpen(true)}>
-                    Connect a store
-                  </Button>
+                  {signedInShop ? (
+                    <>
+                      <Text as="h2" variant="headingMd">
+                        Connected to Shopify
+                      </Text>
+                      <Text as="p">
+                        {signedInShop} is signed in. Open Print labels to choose products from this store and print barcode or price tags.
+                      </Text>
+                      <Button variant="primary" onClick={() => setView("print")}>
+                        Open Print labels
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Text as="h2" variant="headingMd">
+                        {data ? "Connect to Shopify" : "Loading the store connection"}
+                      </Text>
+                      <Text as="p">
+                        {data
+                          ? "This local sample store is for testing only. Connect a Shopify store to print labels from a real catalog."
+                          : "StampTag is checking whether this store is signed in."}
+                      </Text>
+                      {data ? (
+                        <Button variant="primary" onClick={() => setConnectOpen(true)}>
+                          Connect a store
+                        </Button>
+                      ) : null}
+                    </>
+                  )}
                 </BlockStack>
               </Card>
             ) : null}
@@ -1097,7 +1128,7 @@ export function LabelApp() {
               <Text as="p">
                 {data?.shopifyConfigured
                   ? "Enter the myshopify.com domain. Shopify will ask the merchant to approve the app."
-                  : "Shopify credentials are not set yet, so this stays on the demo store. Add SHOPIFY_API_KEY, SHOPIFY_API_SECRET, and SHOPIFY_APP_URL, then try again."}
+                  : "Shopify credentials are not set yet, so this stays on the local sample store."}
               </Text>
               <TextField label="Shop domain" value={shopDomain} onChange={setShopDomain} autoComplete="off" placeholder="northline-supply.myshopify.com" />
             </BlockStack>

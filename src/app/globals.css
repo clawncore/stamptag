@@ -460,8 +460,26 @@ body {
 }
 
 @media (max-width: 720px) {
+  .print-view {
+    padding-bottom: 88px;
+  }
+
   .print-bar {
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 12px;
+  }
+
+  .print-bar .Polaris-InlineStack {
+    flex-wrap: nowrap;
+  }
+
+  .print-bar .Polaris-Button {
+    min-height: 40px;
+    padding-inline: 10px;
+  }
+
+  .print-bar .Polaris-Button--variantPrimary {
+    min-width: 0;
   }
 }

@@ -10,6 +10,13 @@ import { shopifyAppHandle, shopifyConfigured } from "@/lib/shopify-config";
 import { json } from "@/lib/http";
 import { DEFAULT_DESIGN } from "@/lib/types";
 
+function merchantCatalogError(message: string) {
+  if (/access denied|ACCESS_DENIED|not approved for/i.test(message)) {
+    return "This store has not granted StampTag permission to read products. Reconnect the store and approve the requested permissions.";
+  }
+  return "StampTag could not load products from this Shopify store. Reconnect the store and try again.";
+}
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -30,14 +37,25 @@ async function loadBootstrap(request: Request) {
   const usage = await usageFor(context.shopId);
 
   const db = await prisma();
-  const [catalog, templates] = await Promise.all([
-    loadCatalog(context),
-    db.labelTemplate.findMany({ where: { shopId: context.shopId }, orderBy: { updatedAt: "desc" } }),
-  ]);
+  const templates = await db.labelTemplate.findMany({ where: { shopId: context.shopId }, orderBy: { updatedAt: "desc" } });
+
+  let catalog: Awaited<ReturnType<typeof loadCatalog>> = [];
+  let catalogError: string | null = null;
+  try {
+    catalog = await loadCatalog(context);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown error";
+    console.error("catalog load failed", message);
+    catalogError = merchantCatalogError(message);
+  }
 
   let collections = context.mode === "demo" ? DEMO_COLLECTIONS : [];
   if (context.mode === "shopify" && context.accessToken) {
-    collections = await fetchShopifyCollections(context.domain, context.accessToken);
+    try {
+      collections = await fetchShopifyCollections(context.domain, context.accessToken);
+    } catch (error) {
+      console.error("collection load failed", error instanceof Error ? error.message : "unknown error");
+    }
   }
 
   const pricingUrl =
@@ -74,6 +92,7 @@ async function loadBootstrap(request: Request) {
     presets: PRESETS,
     collections,
     catalog,
+    catalogError,
     duplicates: findDuplicateBarcodes(catalog),
     templates: templates.map((template) => ({
       id: template.id,

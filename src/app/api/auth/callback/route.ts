@@ -108,11 +108,19 @@ async function finishShopifySignIn(request: Request) {
         expires: expiresAt,
       },
     });
-    await db.shop.upsert({
-      where: { id: shop },
-      create: { id: shop, domain: shop, name: shop.replace(".myshopify.com", ""), accessToken: token.accessToken },
-      update: { accessToken: token.accessToken },
-    });
+    const existingShop =
+      (await db.shop.findUnique({ where: { id: shop } })) ??
+      (await db.shop.findUnique({ where: { domain: shop } }));
+    if (existingShop) {
+      await db.shop.update({
+        where: { id: existingShop.id },
+        data: { accessToken: token.accessToken },
+      });
+    } else {
+      await db.shop.create({
+        data: { id: shop, domain: shop, name: shop.replace(".myshopify.com", ""), accessToken: token.accessToken },
+      });
+    }
     await db.oAuthState.update({
       where: { id: state },
       data: { sessionId, consumedAt: new Date() },

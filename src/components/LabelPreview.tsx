@@ -28,19 +28,22 @@ export function LabelPreview({
 }) {
   const compact = heightIn < 0.7;
   const scale = Math.min(280 / Math.max(widthIn, 0.4), (compact ? 90 : 180) / Math.max(heightIn, 0.3));
-  const sample = variant ?? {
-    id: "preview",
-    productId: "preview",
-    productTitle: "Harbor Linen Shirt",
-    variantTitle: "Medium",
-    sku: "HLS-M",
-    barcode: "012345678905",
-    price: "68.00",
-    compareAtPrice: "78.00",
-    inventoryQuantity: 0,
-    collectionIds: [],
-    imageUrl: "/demo/shirt.svg",
-  };
+  if (!variant) {
+    return (
+      <div
+        className={`label-preview${compact ? " compact" : ""}${design.showOutline ? " outlined" : ""}`}
+        style={{
+          width: widthIn * scale,
+          height: Math.max(heightIn * scale, compact ? 54 : 72),
+        }}
+      >
+        <div className="preview-copy">
+          <div className="preview-title">Select a product</div>
+        </div>
+      </div>
+    );
+  }
+  const sample = variant;
   const printed = design.showBarcode ? resolvePrintBarcode(sample, design) : null;
   const barcodeSrc = printed
     ? `/api/barcode?text=${encodeURIComponent(printed.text)}&format=${printed.format}`

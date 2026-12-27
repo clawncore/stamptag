@@ -15,11 +15,16 @@ export async function GET(request: Request) {
     return json({ error: "Purchase orders and transfers are unavailable on this plan.", orders: [], upgrade: true }, 402);
   }
   if (context.mode === "shopify" && context.accessToken) {
-    const [orders, transfers] = await Promise.all([
-      fetchShopifyPurchaseOrders(context.domain, context.accessToken),
-      fetchShopifyTransfers(context.domain, context.accessToken).catch(() => []),
-    ]);
-    return json({ orders: [...orders, ...transfers] });
+    try {
+      const [orders, transfers] = await Promise.all([
+        fetchShopifyPurchaseOrders(context.domain, context.accessToken),
+        fetchShopifyTransfers(context.domain, context.accessToken).catch(() => []),
+      ]);
+      return json({ orders: [...orders, ...transfers] });
+    } catch (error) {
+      console.error("order load failed", error instanceof Error ? error.message : "unknown error");
+      return json({ orders: [] });
+    }
   }
   if (context.mode !== "demo") return json({ orders: [] });
   const orders = [...DEMO_PURCHASE_ORDERS, ...DEMO_TRANSFERS].map(({ lines: _lines, ...summary }) => summary);
