@@ -1,7 +1,7 @@
 import { PRESETS } from "@/lib/presets";
 import { PLANS, managedPricingUrl, remainingLabels, storeHandleFromDomain, usageLabel } from "@/lib/plans";
 import { requireStoreAccess } from "@/lib/guard";
-import { featureAllowed, loadCatalog, usageFor } from "@/lib/shop-context";
+import { featureAllowed, loadCatalog, printedFor, usageFor } from "@/lib/shop-context";
 import { findDuplicateBarcodes } from "@/lib/barcodes";
 import { prisma } from "@/lib/db";
 import { DEMO_COLLECTIONS } from "@/lib/demo-store";
@@ -38,6 +38,7 @@ async function loadBootstrap(request: Request) {
   if ("error" in access) return access.error;
   const context = access.context;
   const usage = await usageFor(context.shopId);
+  const printed = await printedFor(context.shopId);
 
   const db = await prisma();
   const templates = await db.labelTemplate.findMany({ where: { shopId: context.shopId }, orderBy: { updatedAt: "desc" } });
@@ -95,6 +96,7 @@ async function loadBootstrap(request: Request) {
     presets: PRESETS,
     collections,
     catalog,
+    printed,
     catalogError,
     duplicates: findDuplicateBarcodes(catalog),
     templates: templates.map((template) => ({

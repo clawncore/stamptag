@@ -39,6 +39,7 @@ import { ProductThumb } from "./ProductThumb";
 import { SheetPicker } from "./SheetPicker";
 import { SiteFooter } from "./SiteFooter";
 import { filenameFromContentDisposition, formatPdfTimestamp } from "@/lib/pdf-filename";
+import { printedBadge, printedCount, reprintProductCount, type PrintedRecord } from "@/lib/print-track";
 import { customLayout } from "@/lib/presets";
 import {
   DEFAULT_DESIGN,
@@ -90,6 +91,7 @@ type Bootstrap = {
   presets: LabelPreset[];
   collections: Array<{ id: string; title: string }>;
   catalog: CatalogVariant[];
+  printed?: Record<string, PrintedRecord>;
   catalogError?: string | null;
   duplicates: DuplicateGroup[];
   templates: Template[];
@@ -133,7 +135,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   const [busy, setBusy] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const [embedded, setEmbedded] = useState(false);
-  const [stockFilter, setStockFilter] = useState<"all" | "missing" | "in-stock">("all");
+  const [stockFilter, setStockFilter] = useState<"all" | "missing" | "in-stock" | "unprinted" | "printed">("all");
   const [visibleCount, setVisibleCount] = useState(40);
   const [logoUrl, setLogoUrl] = useState("");
   const [limitBanner, setLimitBanner] = useState<string | null>(null);
@@ -243,13 +245,16 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
       if (collectionId !== "all" && !variant.collectionIds.includes(collectionId)) return false;
       if (stockFilter === "missing" && variant.barcode.trim()) return false;
       if (stockFilter === "in-stock" && variant.inventoryQuantity <= 0) return false;
+      const alreadyPrinted = printedCount(data?.printed, variant.id) > 0;
+      if (stockFilter === "unprinted" && alreadyPrinted) return false;
+      if (stockFilter === "printed" && !alreadyPrinted) return false;
       if (!needle) return true;
       return [variant.productTitle, variant.variantTitle, variant.sku, variant.barcode]
         .join(" ")
         .toLowerCase()
         .includes(needle);
     });
-  }, [collectionId, data?.catalog, query, stockFilter]);
+  }, [collectionId, data?.catalog, data?.printed, query, stockFilter]);
   useEffect(() => {
     setVisibleCount(40);
   }, [collectionId, query, stockFilter]);
@@ -261,6 +266,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   const labelCount = Object.values(quantities).reduce((sum, value) => sum + (value > 0 ? value : 0), 0);
   const previewVariant = visible.find((variant) => (quantities[variant.id] ?? 0) > 0) ?? visible[0] ?? null;
   const missing = (data?.catalog ?? []).filter((variant) => !variant.barcode.trim());
+  const reprintCount = reprintProductCount(quantities, data?.printed);
 
   function applyVisibleQuantities(nextQuantity: (variant: CatalogVariant) => number) {
     setQuantities((current) => {
@@ -366,6 +372,12 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
       );
       if (!proceed) return;
     }
+    if (reprintCount > 0) {
+      const proceed = window.confirm(
+        `${reprintCount} ${reprintCount === 1 ? "product" : "products"} in this job already ${reprintCount === 1 ? "has" : "have"} printed labels. Print again only if you need replacements.`,
+      );
+      if (!proceed) return;
+    }
     const printWindow = mode === "print" ? window.open("", "_blank") : null;
     setBusy(true);
     setError(null);
@@ -429,6 +441,12 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
         if (objectUrl) URL.revokeObjectURL(objectUrl);
       }, 5 * 60_000);
       setStartAt(1);
+      setQuantities((current) => {
+        const next = { ...current };
+        for (const variantId of Object.keys(next)) next[variantId] = 0;
+        return next;
+      });
+      setSelected({});
       await refresh();
     } catch {
       printWindow?.close();
@@ -673,6 +691,14 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                 <p>The Free plan includes 200 labels this month. Upgrade to print more. Your selection stays as it is.</p>
               </Banner>
             ) : null}
+            {view === "print" && reprintCount > 0 ? (
+              <Banner tone="warning" title="Some of these products already have printed labels">
+                <p>
+                  {reprintCount} {reprintCount === 1 ? "product" : "products"} in this job {reprintCount === 1 ? "was" : "were"} printed
+                  before. Print again only if you need replacements. Use Show: Not printed yet to queue products that still need labels.
+                </p>
+              </Banner>
+            ) : null}
             {view === "print" && missing.length ? (
               <Banner
                 tone="warning"
@@ -754,22 +780,27 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                               label="Show"
                               options={[
                                 { label: "All products", value: "all" },
+                                { label: "Not printed yet", value: "unprinted" },
+                                { label: "Already printed", value: "printed" },
                                 { label: "Missing barcode", value: "missing" },
                                 { label: "In stock", value: "in-stock" },
                               ]}
                               value={stockFilter}
-                              onChange={(value) => setStockFilter(value as "all" | "missing" | "in-stock")}
+                              onChange={(value) => setStockFilter(value as "all" | "missing" | "in-stock" | "unprinted" | "printed")}
                             />
                           </Box>
                         </InlineStack>
                         <InlineStack gap="200" wrap>
                           <Button onClick={() => setAll(1)}>Select visible</Button>
+                          <Button onClick={() => applyVisibleQuantities((variant) => (printedCount(data?.printed, variant.id) > 0 ? 0 : 1))}>
+                            Select not printed
+                          </Button>
                           <Button onClick={() => setAll("stock")}>Match stock count</Button>
                           <Button onClick={matchPoQuantities}>Match PO quantity</Button>
                           <Button onClick={() => setAll(0)}>Clear visible</Button>
                         </InlineStack>
                         <Text as="p" tone="subdued">
-                          Quantities start at 0. Select visible sets every matching row to 1, so a large catalog does not need one click per product. {labelCount} {labelCount === 1 ? "label" : "labels"} in this job.
+                          Quantities start at 0. Select not printed queues only products that have no printed labels yet. After a print, quantities return to 0 so the same job is not printed twice by accident. {labelCount} {labelCount === 1 ? "label" : "labels"} in this job.
                         </Text>
                         <Divider />
                         <div className="variant-row variant-row-head">
@@ -809,6 +840,9 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                                   {variant.sku || "No SKU"} · {variant.barcode || "No barcode"} · stock {variant.inventoryQuantity}
                                 </Text>
                                 {!variant.barcode ? <Badge tone="attention">Missing barcode</Badge> : null}
+                                <Badge tone={printedCount(data?.printed, variant.id) > 0 ? "success" : "info"}>
+                                  {printedBadge(data?.printed?.[variant.id])}
+                                </Badge>
                               </div>
                               <Box width="88px">
                                 <span onClick={(event) => event.stopPropagation()}>

@@ -2,7 +2,7 @@ import { customLayout, getPreset } from "@/lib/presets";
 import { renderLabelPdf, expandPrintItems } from "@/lib/pdf";
 import { badRequest, json } from "@/lib/http";
 import { requireStoreAccess } from "@/lib/guard";
-import { addUsage, featureAllowed, loadCatalog, usageFor } from "@/lib/shop-context";
+import { addPrinted, addUsage, featureAllowed, loadCatalog, usageFor } from "@/lib/shop-context";
 import { PLANS, remainingLabels, usageLabel } from "@/lib/plans";
 import { prisma } from "@/lib/db";
 import { labelPdfFilename, pdfContentDisposition, resolvePdfTimestamp } from "@/lib/pdf-filename";
@@ -106,6 +106,14 @@ export async function POST(request: Request) {
     logo,
   });
   await addUsage(context.shopId, labels.length);
+  try {
+    await addPrinted(
+      context.shopId,
+      items.map((item) => ({ variantId: item.variant.id, quantity: item.quantity })),
+    );
+  } catch (error) {
+    console.error("print tracking failed", error instanceof Error ? error.message : "unknown error");
+  }
 
   const filename = labelPdfFilename(
     items.map((item) => item.variant),

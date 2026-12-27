@@ -54,7 +54,9 @@ export default function HelpPage() {
       <h2>1. Choose products</h2>
       <p>
         Search by title, SKU, or barcode, filter by collection, or choose a purchase order or transfer to load its
-        quantities. Select visible sets every matching row to 1. You can also check one row, or type a quantity.
+        quantities. Select not printed queues only products that have no printed labels yet. Select visible sets every
+        matching row to 1. You can also check one row, or type a quantity. After a print, each row shows how many labels
+        were printed and the quantities return to 0.
       </p>
       <HelpFigure
         src="/help/choose.jpg"
@@ -70,6 +72,14 @@ export default function HelpPage() {
           "Print labels opens the print-ready PDF. Download PDF saves the file.",
         ]}
       />
+
+      <h2>Keep track of printed labels</h2>
+      <p>
+        StampTag remembers which products already had labels printed. Each row shows Not printed, or Printed with the
+        label count and date. Use Show: Not printed yet when you come back later, so you only print products that still
+        need labels. If a job includes products that were printed before, StampTag asks you to confirm. Print those again
+        only when you need replacement labels.
+      </p>
 
       <h2>2. Missing barcodes</h2>
       <p>

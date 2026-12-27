@@ -17,6 +17,7 @@ import {
   sanitizeFilenamePart,
 } from "../src/lib/pdf-filename";
 import { resolveVariantImageUrl, shopifyThumbnailUrl } from "../src/lib/product-image";
+import { printedBadge, printedCount, reprintProductCount } from "../src/lib/print-track";
 import { CATALOG_VARIANT_PAGE_SIZE } from "../src/lib/shopify-admin";
 import { supportEmail } from "../src/lib/support";
 import { isValidShopDomain, normalizeShopDomain } from "../src/lib/shopify-config";
@@ -338,5 +339,22 @@ describe("barcode layout and missing barcodes", () => {
     expect(first.row).toBe(0);
     expect(DEFAULT_DESIGN.showOutline).toBe(false);
     expect(DEFAULT_DESIGN.useSkuBarcode).toBe(true);
+  });
+});
+
+describe("printed label tracking", () => {
+  const printed = {
+    "gid://variant/1": { labelsPrinted: 4, lastPrintedAt: "2026-12-27T10:00:00.000Z" },
+  };
+
+  it("counts only queued products that already have printed labels", () => {
+    expect(printedCount(printed, "gid://variant/1")).toBe(4);
+    expect(printedCount(printed, "gid://variant/2")).toBe(0);
+    expect(reprintProductCount({ "gid://variant/1": 2, "gid://variant/2": 1, "gid://variant/3": 0 }, printed)).toBe(1);
+  });
+
+  it("labels a product that has never been printed", () => {
+    expect(printedBadge(undefined)).toBe("Not printed");
+    expect(printedBadge(printed["gid://variant/1"])).toContain("Printed 4");
   });
 });

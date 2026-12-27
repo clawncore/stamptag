@@ -161,4 +161,39 @@ export async function addUsage(shopId: string, labels: number) {
   });
 }
 
+export async function printedFor(shopId: string) {
+  if (shopId === "setup") return {};
+  const db = await prisma();
+  const rows = await db.printedVariant.findMany({ where: { shopId } });
+  return Object.fromEntries(
+    rows.map((row) => [
+      row.variantId,
+      { labelsPrinted: row.labelsPrinted, lastPrintedAt: row.lastPrintedAt.toISOString() },
+    ]),
+  );
+}
+
+export async function addPrinted(shopId: string, items: Array<{ variantId: string; quantity: number }>) {
+  if (shopId === "setup" || items.length === 0) return;
+  const db = await prisma();
+  const printedAt = new Date();
+  await db.$transaction(
+    items.map((item) =>
+      db.printedVariant.upsert({
+        where: { shopId_variantId: { shopId, variantId: item.variantId } },
+        create: {
+          shopId,
+          variantId: item.variantId,
+          labelsPrinted: item.quantity,
+          lastPrintedAt: printedAt,
+        },
+        update: {
+          labelsPrinted: { increment: item.quantity },
+          lastPrintedAt: printedAt,
+        },
+      }),
+    ),
+  );
+}
+
 export { planFromSubscriptionName };

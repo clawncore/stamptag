@@ -11,7 +11,7 @@ export const metadata = {
 export default function PrivacyPage() {
   const email = supportEmail();
   return (
-    <LegalPage title="Privacy Policy" updated="24 December 2026">
+    <LegalPage title="Privacy Policy" updated="27 December 2026">
       <p>
         This Privacy Policy describes how StampTag (“we”, “the app”) handles information when a merchant installs StampTag
         on a Shopify store. StampTag prints barcode and price-tag labels. It does not run a consumer storefront.
@@ -48,7 +48,7 @@ export default function PrivacyPage() {
       <ul>
         <li>Shop domain, shop name, currency, granted plan, and the Shopify access token needed to call the Admin API.</li>
         <li>OAuth session and state records used to complete installation.</li>
-        <li>Saved label templates, monthly label-print counts, barcode overrides, and an optional store logo uploaded on Plus.</li>
+        <li>Saved label templates, monthly label-print counts, per-product printed label counts, barcode overrides, and an optional store logo uploaded on Plus.</li>
       </ul>
       <p>
         StampTag does not store customer names, emails, phone numbers, addresses, order histories, or payment details. The
@@ -78,7 +78,7 @@ export default function PrivacyPage() {
       <h2>Retention and deletion</h2>
       <p>
         We keep shop records while the app is installed. When a merchant uninstalls StampTag, Shopify sends a shop redact
-        webhook and we delete that shop’s stored sessions, templates, usage, barcode overrides, logo, and access token.
+        webhook and we delete that shop’s stored sessions, templates, usage, printed label counts, barcode overrides, logo, and access token.
         Merchants can also email {email} to request deletion.
       </p>
 

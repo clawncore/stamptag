@@ -25,6 +25,7 @@ model Shop {
   templates LabelTemplate[]
   usage     UsageMonth[]
   barcodes  BarcodeOverride[]
+  printed   PrintedVariant[]
 }
 
 model Session {
@@ -77,6 +78,17 @@ model BarcodeOverride {
   variantId String
   barcode   String
   updatedAt DateTime @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@id([shopId, variantId])
+}
+
+model PrintedVariant {
+  shopId        String
+  variantId     String
+  labelsPrinted Int      @default(0)
+  lastPrintedAt DateTime @default(now())
 
   shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
 
