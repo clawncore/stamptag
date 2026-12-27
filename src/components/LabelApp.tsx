@@ -792,76 +792,62 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                         <Text as="h2" variant="headingMd">
                           Choose products
                         </Text>
-                        <InlineStack gap="300" wrap>
-                          <Box minWidth="220px">
-                            <TextField label="Search" value={query} onChange={setQuery} autoComplete="off" placeholder="Title, SKU, or barcode" />
-                          </Box>
-                          <Box minWidth="180px">
-                            <Select
-                              label="Collection"
-                              options={[{ label: "All collections", value: "all" }, ...(data?.collections ?? []).map((collection) => ({ label: collection.title, value: collection.id }))]}
-                              value={collectionId}
-                              onChange={setCollectionId}
-                            />
-                          </Box>
-                          <Box minWidth="220px">
-                            <Select
-                              label="Purchase order or transfer"
-                              options={[{ label: "Select an order", value: "" }, ...orders.map((order) => ({ label: `${order.name} · ${order.supplierName}`, value: order.id }))]}
-                              value={orderId}
-                              onChange={loadOrder}
-                              disabled={!data?.features.purchaseOrders}
-                            />
-                          </Box>
-                          <Box minWidth="170px">
-                            <Select
-                              label="Printed"
-                              options={[
-                                { label: "All products", value: "all" },
-                                { label: "Not printed yet", value: "unprinted" },
-                                { label: "Already printed", value: "printed" },
-                                { label: "Printed today", value: "printed-today" },
-                              ]}
-                              value={printFilter}
-                              onChange={(value) => setPrintFilter(value as PrintFilter)}
-                            />
-                          </Box>
-                          <Box minWidth="150px">
-                            <Select
-                              label="Stock"
-                              options={[
-                                { label: "Any stock", value: "all" },
-                                { label: "In stock", value: "in-stock" },
-                                { label: "Out of stock", value: "out-of-stock" },
-                              ]}
-                              value={stockFilter}
-                              onChange={(value) => setStockFilter(value as StockFilter)}
-                            />
-                          </Box>
-                          <Box minWidth="160px">
-                            <Select
-                              label="Barcode"
-                              options={[
-                                { label: "Any barcode", value: "all" },
-                                { label: "Has barcode", value: "has-barcode" },
-                                { label: "Missing barcode", value: "missing" },
-                              ]}
-                              value={barcodeFilter}
-                              onChange={(value) => setBarcodeFilter(value as BarcodeFilter)}
-                            />
-                          </Box>
-                          <Box minWidth="150px">
-                            <Select
-                              label="This job"
-                              options={[
-                                { label: "All matching", value: "all" },
-                                { label: "Selected only", value: "selected" },
-                              ]}
-                              value={jobFilter}
-                              onChange={(value) => setJobFilter(value as JobFilter)}
-                            />
-                          </Box>
-                        </InlineStack>
+                        <div className="filter-grid">
+                          <TextField label="Search" value={query} onChange={setQuery} autoComplete="off" placeholder="Title, SKU, or barcode" />
+                          <Select
+                            label="Collection"
+                            options={[{ label: "All collections", value: "all" }, ...(data?.collections ?? []).map((collection) => ({ label: collection.title, value: collection.id }))]}
+                            value={collectionId}
+                            onChange={setCollectionId}
+                          />
+                          <Select
+                            label="Purchase order or transfer"
+                            options={[{ label: "Select an order", value: "" }, ...orders.map((order) => ({ label: `${order.name} · ${order.supplierName}`, value: order.id }))]}
+                            value={orderId}
+                            onChange={loadOrder}
+                            disabled={!data?.features.purchaseOrders}
+                          />
+                          <Select
+                            label="Printed"
+                            options={[
+                              { label: "All products", value: "all" },
+                              { label: "Not printed yet", value: "unprinted" },
+                              { label: "Already printed", value: "printed" },
+                              { label: "Printed today", value: "printed-today" },
+                            ]}
+                            value={printFilter}
+                            onChange={(value) => setPrintFilter(value as PrintFilter)}
+                          />
+                          <Select
+                            label="Stock"
+                            options={[
+                              { label: "Any stock", value: "all" },
+                              { label: "In stock", value: "in-stock" },
+                              { label: "Out of stock", value: "out-of-stock" },
+                            ]}
+                            value={stockFilter}
+                            onChange={(value) => setStockFilter(value as StockFilter)}
+                          />
+                          <Select
+                            label="Barcode"
+                            options={[
+                              { label: "Any barcode", value: "all" },
+                              { label: "Has barcode", value: "has-barcode" },
+                              { label: "Missing barcode", value: "missing" },
+                            ]}
+                            value={barcodeFilter}
+                            onChange={(value) => setBarcodeFilter(value as BarcodeFilter)}
+                          />
+                          <Select
+                            label="This job"
+                            options={[
+                              { label: "All matching", value: "all" },
+                              { label: "Selected only", value: "selected" },
+                            ]}
+                            value={jobFilter}
+                            onChange={(value) => setJobFilter(value as JobFilter)}
+                          />
+                        </div>
                         <InlineStack gap="200" blockAlign="center" wrap>
                           <Text as="p" tone="subdued">
                             {visible.length} of {(data?.catalog ?? []).length} products
@@ -916,6 +902,9 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                               {visibleSelectedCount} of {visible.length} visible selected
                             </Text>
                           </div>
+                          <span className="variant-details">Details</span>
+                          <span className="variant-status">Status</span>
+                          <span className="variant-qty">Qty</span>
                         </div>
                         {visible.length === 0 ? (
                           <Text as="p" tone="subdued">
@@ -939,12 +928,12 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                                   />
                                 </span>
                                 <ProductThumb src={variant.imageUrl} title={variant.productTitle} />
-                                <Text as="span">{variant.productTitle} · {variant.variantTitle}</Text>
+                                <span className="variant-title">{variant.productTitle} · {variant.variantTitle}</span>
                               </div>
-                              <div className="variant-meta">
-                                <Text as="span" tone="subdued">
-                                  {variant.sku || "No SKU"} · {variant.barcode || "No barcode"} · stock {variant.inventoryQuantity}
-                                </Text>
+                              <div className="variant-details">
+                                {variant.sku || "No SKU"} · {variant.barcode || "No barcode"} · stock {variant.inventoryQuantity}
+                              </div>
+                              <div className="variant-status">
                                 {!variant.barcode ? <Badge tone="attention">Missing barcode</Badge> : null}
                                 <Badge tone={printedCount(data?.printed, variant.id) > 0 ? "success" : "info"}>
                                   {printedBadge(data?.printed?.[variant.id])}
@@ -963,7 +952,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                                   </span>
                                 ) : null}
                               </div>
-                              <Box width="88px">
+                              <div className="variant-qty">
                                 <span onClick={(event) => event.stopPropagation()}>
                                   <TextField
                                     label="Qty"
@@ -979,7 +968,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                                     }}
                                   />
                                 </span>
-                              </Box>
+                              </div>
                             </div>
                           ))}
                         </BlockStack>
@@ -1181,29 +1170,25 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                     onChange={(value) => setGenFormat(value as BarcodeFormat)}
                   />
                   <Checkbox label="Overwrite existing barcodes" checked={overwrite} onChange={setOverwrite} />
-                  <InlineStack gap="300" wrap>
-                    <Box minWidth="220px">
-                      <TextField
-                        label="Search"
-                        value={barcodeQuery}
-                        onChange={setBarcodeQuery}
-                        autoComplete="off"
-                        placeholder="Title, SKU, or barcode"
-                      />
-                    </Box>
-                    <Box minWidth="180px">
-                      <Select
-                        label="Barcode"
-                        options={[
-                          { label: "All products", value: "all" },
-                          { label: "Missing barcode", value: "missing" },
-                          { label: "Has barcode", value: "has-barcode" },
-                        ]}
-                        value={barcodeListFilter}
-                        onChange={(value) => setBarcodeListFilter(value as BarcodeFilter)}
-                      />
-                    </Box>
-                  </InlineStack>
+                  <div className="barcode-toolbar">
+                    <TextField
+                      label="Search"
+                      value={barcodeQuery}
+                      onChange={setBarcodeQuery}
+                      autoComplete="off"
+                      placeholder="Title, SKU, or barcode"
+                    />
+                    <Select
+                      label="Barcode"
+                      options={[
+                        { label: "All products", value: "all" },
+                        { label: "Missing barcode", value: "missing" },
+                        { label: "Has barcode", value: "has-barcode" },
+                      ]}
+                      value={barcodeListFilter}
+                      onChange={(value) => setBarcodeListFilter(value as BarcodeFilter)}
+                    />
+                  </div>
                   <Text as="p" tone="subdued">
                     {barcodeRows.length} of {(data?.catalog ?? []).length} products
                   </Text>
@@ -1224,12 +1209,12 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                     {barcodeRows.map((variant) => (
                       <div className="barcode-row" key={variant.id}>
                         <ProductThumb src={variant.imageUrl} title={variant.productTitle} />
-                        <Text as="span">
+                        <span className="variant-title">
                           {variant.productTitle} · {variant.variantTitle}
-                        </Text>
-                        <Text as="span" tone="subdued">
+                        </span>
+                        <span className="barcode-code">
                           {variant.sku || "No SKU"} · {variant.barcode || "No barcode"}
-                        </Text>
+                        </span>
                       </div>
                     ))}
                   </BlockStack>
