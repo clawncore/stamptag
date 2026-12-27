@@ -1,13 +1,15 @@
 import { matchCsvRows, parseLabelCsv } from "@/lib/csv";
-import { featureAllowed, getShopContext, loadCatalog } from "@/lib/shop-context";
+import { requireStoreAccess } from "@/lib/guard";
+import { featureAllowed, loadCatalog } from "@/lib/shop-context";
 import { badRequest, json } from "@/lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const context = await getShopContext();
-  if (context.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
+  const access = await requireStoreAccess(request, { rate: { bucket: "csv", limit: 20 } });
+  if ("error" in access) return access.error;
+  const context = access.context;
   if (!featureAllowed(context, "csv")) {
     return json({ error: "CSV upload is included on Pro and Plus.", upgrade: true }, 402);
   }

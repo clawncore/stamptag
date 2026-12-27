@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
+import { enforceRateLimit } from "@/lib/rate-limit";
+import { SESSION_TTL_MS, sessionCookie } from "@/lib/session";
 import { isValidShopDomain, shopifyConfigured } from "@/lib/shopify-config";
 import { exchangeAccessToken, verifyShopifyHmac } from "@/lib/shopify-oauth";
 
@@ -7,6 +9,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  const limited = await enforceRateLimit(request, "auth-callback", 20);
+  if (limited) return limited;
   if (!shopifyConfigured()) {
     return new Response("Shopify credentials are not configured.", { status: 400 });
   }
@@ -30,6 +34,7 @@ export async function GET(request: Request) {
 
   const token = await exchangeAccessToken(shop, code);
   const sessionId = randomUUID();
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
   await db.session.create({
     data: {
       id: sessionId,
@@ -38,6 +43,8 @@ export async function GET(request: Request) {
       isOnline: false,
       scope: token.scope,
       accessToken: token.accessToken,
+      expiresAt,
+      expires: expiresAt,
     },
   });
   await db.shop.upsert({
@@ -47,10 +54,6 @@ export async function GET(request: Request) {
   });
 
   const response = Response.redirect(new URL("/", url.origin));
-  const secure = url.protocol === "https:" ? "; Secure" : "";
-  response.headers.append(
-    "Set-Cookie",
-    `label_session=${sessionId}; Path=/; HttpOnly; SameSite=Lax${secure}`,
-  );
+  response.headers.append("Set-Cookie", sessionCookie(sessionId, request));
   return response;
 }

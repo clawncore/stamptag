@@ -1,14 +1,16 @@
 import { DEMO_PURCHASE_ORDERS, DEMO_TRANSFERS } from "@/lib/demo-store";
-import { featureAllowed, getShopContext } from "@/lib/shop-context";
+import { requireStoreAccess } from "@/lib/guard";
+import { featureAllowed } from "@/lib/shop-context";
 import { fetchShopifyPurchaseOrders, fetchShopifyTransfers } from "@/lib/shopify-admin";
 import { json } from "@/lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const context = await getShopContext();
-  if (context.mode === "setup") return json({ orders: [] });
+export async function GET(request: Request) {
+  const access = await requireStoreAccess(request);
+  if ("error" in access) return access.error;
+  const context = access.context;
   if (!featureAllowed(context, "purchaseOrders")) {
     return json({ error: "Purchase orders and transfers are unavailable on this plan.", orders: [], upgrade: true }, 402);
   }

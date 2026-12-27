@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
 import { prisma } from "./db";
+import { demoModeAllowed } from "./demo-mode";
 import { DEMO_SHOP, applyBarcodeOverrides, demoVariants } from "./demo-store";
 import { currentYearMonth, isPlanId, planAllows, planFromSubscriptionName, type PlanFeature } from "./plans";
-import { shopifyConfigured } from "./shopify-config";
+import { readMerchantSession } from "./session";
 import type { CatalogVariant, PlanId } from "./types";
 import { fetchShopifyCatalog, fetchActivePlan } from "./shopify-admin";
 
@@ -36,75 +37,71 @@ export async function ensureShop(context: Omit<ShopContext, "plan" | "hasLogo"> 
 }
 
 export async function getShopContext(): Promise<ShopContext> {
-  const jar = await cookies();
-  const sessionId = jar.get("label_session")?.value;
-  const demoPlan = jar.get("demo_plan")?.value;
-
-  if (shopifyConfigured()) {
-    if (sessionId) {
-      const db = await prisma();
-      const session = await db.session.findUnique({ where: { id: sessionId } });
-      if (session?.accessToken) {
-        const shop = await ensureShop({
-          mode: "shopify",
-          shopId: session.shop,
-          domain: session.shop,
-          name: session.shop.replace(".myshopify.com", ""),
-          currency: "USD",
-          accessToken: session.accessToken,
-        });
-        let plan = isPlanId(shop.plan) ? shop.plan : "free";
-        const livePlan = await fetchActivePlan(session.shop, session.accessToken).catch(() => null);
-        if (livePlan && livePlan !== plan) {
-          await db.shop.update({ where: { id: shop.id }, data: { plan: livePlan } });
-          plan = livePlan;
-        } else if (livePlan) {
-          plan = livePlan;
-        }
-        return {
-          mode: "shopify",
-          shopId: shop.id,
-          domain: shop.domain,
-          name: shop.name,
-          currency: shop.currency,
-          plan,
-          accessToken: session.accessToken,
-          hasLogo: Boolean(shop.logoData),
-        };
-      }
-    }
-
-    return {
-      mode: "setup",
-      shopId: "setup",
-      domain: "",
-      name: "Connect a Shopify store",
+  const session = await readMerchantSession();
+  if (session) {
+    const db = await prisma();
+    const shop = await ensureShop({
+      mode: "shopify",
+      shopId: session.shop,
+      domain: session.shop,
+      name: session.shop.replace(".myshopify.com", ""),
       currency: "USD",
-      plan: "free",
-      accessToken: null,
-      hasLogo: false,
+      accessToken: session.accessToken,
+    });
+    let plan = isPlanId(shop.plan) ? shop.plan : "free";
+    const livePlan = await fetchActivePlan(session.shop, session.accessToken).catch(() => null);
+    if (livePlan && livePlan !== plan) {
+      await db.shop.update({ where: { id: shop.id }, data: { plan: livePlan } });
+      plan = livePlan;
+    } else if (livePlan) {
+      plan = livePlan;
+    }
+    return {
+      mode: "shopify",
+      shopId: shop.id,
+      domain: shop.domain,
+      name: shop.name,
+      currency: shop.currency,
+      plan,
+      accessToken: session.accessToken,
+      hasLogo: Boolean(shop.logoData),
     };
   }
 
-  const shop = await ensureShop({
-    mode: "demo",
-    shopId: DEMO_SHOP.id,
-    domain: DEMO_SHOP.domain,
-    name: DEMO_SHOP.name,
-    currency: DEMO_SHOP.currency,
-    accessToken: null,
-    plan: "free",
-  });
-  const plan = demoPlan && isPlanId(demoPlan) ? demoPlan : isPlanId(shop.plan) ? shop.plan : "free";
+  if (demoModeAllowed()) {
+    const jar = await cookies();
+    const demoPlan = jar.get("demo_plan")?.value;
+    const shop = await ensureShop({
+      mode: "demo",
+      shopId: DEMO_SHOP.id,
+      domain: DEMO_SHOP.domain,
+      name: DEMO_SHOP.name,
+      currency: DEMO_SHOP.currency,
+      accessToken: null,
+      plan: "free",
+    });
+    const plan = demoPlan && isPlanId(demoPlan) ? demoPlan : isPlanId(shop.plan) ? shop.plan : "free";
+    return {
+      mode: "demo",
+      shopId: shop.id,
+      domain: shop.domain,
+      name: shop.name,
+      currency: shop.currency,
+      plan,
+      accessToken: null,
+      hasLogo: Boolean(shop.logoData),
+    };
+  }
+
   return {
-    mode: "demo",
-    shopId: shop.id,
-    domain: shop.domain,
-    name: shop.name,
-    currency: shop.currency,
-    plan,
+    mode: "setup",
+    shopId: "setup",
+    domain: "",
+    name: "Connect a Shopify store",
+    currency: "USD",
+    plan: "free",
     accessToken: null,
-    hasLogo: Boolean(shop.logoData),
+    hasLogo: false,
   };
 }
 

@@ -33,9 +33,16 @@ model Session {
   scope       String?
   accessToken String
   expires     DateTime?
+  expiresAt   DateTime?
   createdAt   DateTime  @default(now())
 
   @@index([shop])
+}
+
+model RateLimit {
+  id      String   @id
+  count   Int
+  resetAt DateTime
 }
 
 model LabelTemplate {

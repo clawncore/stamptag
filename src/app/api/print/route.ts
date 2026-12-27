@@ -1,7 +1,8 @@
 import { customLayout, getPreset } from "@/lib/presets";
 import { renderLabelPdf, expandPrintItems } from "@/lib/pdf";
 import { badRequest, json } from "@/lib/http";
-import { addUsage, featureAllowed, getShopContext, loadCatalog, usageFor } from "@/lib/shop-context";
+import { requireStoreAccess } from "@/lib/guard";
+import { addUsage, featureAllowed, loadCatalog, usageFor } from "@/lib/shop-context";
 import { PLANS, remainingLabels, usageLabel } from "@/lib/plans";
 import { prisma } from "@/lib/db";
 import { labelPdfFilename, pdfContentDisposition, resolvePdfTimestamp } from "@/lib/pdf-filename";
@@ -31,13 +32,11 @@ type PrintBody = {
 };
 
 export async function POST(request: Request) {
+  const access = await requireStoreAccess(request, { write: true, rate: { bucket: "print", limit: 10 } });
+  if ("error" in access) return access.error;
+  const context = access.context;
   const body = (await request.json().catch(() => null)) as PrintBody | null;
   if (!body?.quantities) return badRequest("Choose quantities to print");
-
-  const context = await getShopContext();
-  if (context.mode === "setup") {
-    return json({ error: "Connect a Shopify store before printing." }, 409);
-  }
   const catalog = await loadCatalog(context);
   const byId = new Map(catalog.map((variant) => [variant.id, variant]));
   const items = Object.entries(body.quantities).flatMap(([variantId, quantity]) => {

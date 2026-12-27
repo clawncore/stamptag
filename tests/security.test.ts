@@ -1,0 +1,230 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+
+const cookieJar = vi.hoisted(() => new Map<string, string>());
+
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (cookieJar.has(name) ? { name, value: cookieJar.get(name) } : undefined),
+    set: (name: string, value: string) => {
+      cookieJar.set(name, value);
+    },
+  }),
+}));
+
+import { GET as bootstrap } from "../src/app/api/bootstrap/route";
+import { POST as printPdf } from "../src/app/api/print/route";
+import { POST as generateBarcodes } from "../src/app/api/barcodes/generate/route";
+import { GET as barcodeImage } from "../src/app/api/barcode/route";
+import { POST as saveTemplate, GET as listTemplates } from "../src/app/api/templates/route";
+import { PATCH as updateTemplate, DELETE as deleteTemplate } from "../src/app/api/templates/[id]/route";
+import { POST as changePlan } from "../src/app/api/plan/route";
+import { GET as readLogo, POST as uploadLogo, DELETE as deleteLogo } from "../src/app/api/logo/route";
+import { POST as matchCsv } from "../src/app/api/csv/route";
+import { GET as listOrders } from "../src/app/api/orders/route";
+import { GET as readOrder } from "../src/app/api/orders/[id]/route";
+import { POST as logout } from "../src/app/api/auth/logout/route";
+import { POST as compliance } from "../src/app/api/webhooks/compliance/route";
+import { demoModeAllowed, demoWritesAllowed } from "../src/lib/demo-mode";
+import { prisma } from "../src/lib/db";
+import { SESSION_COOKIE } from "../src/lib/session";
+
+const originalEnv = { ...process.env };
+
+async function resetDb() {
+  const db = await prisma();
+  await db.rateLimit.deleteMany();
+  await db.session.deleteMany();
+}
+
+beforeEach(async () => {
+  cookieJar.clear();
+  process.env.NODE_ENV = "test";
+  delete process.env.ALLOW_DEMO_MODE;
+  delete process.env.ALLOW_DEMO_WRITES;
+  delete process.env.SHOPIFY_API_KEY;
+  delete process.env.SHOPIFY_API_SECRET;
+  await resetDb();
+});
+
+afterEach(() => {
+  process.env.NODE_ENV = originalEnv.NODE_ENV;
+  process.env.ALLOW_DEMO_MODE = originalEnv.ALLOW_DEMO_MODE;
+  process.env.ALLOW_DEMO_WRITES = originalEnv.ALLOW_DEMO_WRITES;
+  process.env.SHOPIFY_API_KEY = originalEnv.SHOPIFY_API_KEY;
+  process.env.SHOPIFY_API_SECRET = originalEnv.SHOPIFY_API_SECRET;
+});
+
+describe("demo mode gate", () => {
+  it("never allows the shared demo store in production", () => {
+    process.env.NODE_ENV = "production";
+    process.env.ALLOW_DEMO_MODE = "true";
+    process.env.ALLOW_DEMO_WRITES = "true";
+    expect(demoModeAllowed()).toBe(false);
+    expect(demoWritesAllowed()).toBe(false);
+  });
+
+  it("never allows the shared demo store when Shopify credentials are set", () => {
+    process.env.NODE_ENV = "development";
+    process.env.ALLOW_DEMO_MODE = "true";
+    process.env.ALLOW_DEMO_WRITES = "true";
+    process.env.SHOPIFY_API_KEY = "key";
+    expect(demoModeAllowed()).toBe(false);
+    expect(demoWritesAllowed()).toBe(false);
+  });
+
+  it("keeps local demo read-only unless writes are explicitly enabled", () => {
+    process.env.NODE_ENV = "development";
+    process.env.ALLOW_DEMO_MODE = "true";
+    expect(demoModeAllowed()).toBe(true);
+    expect(demoWritesAllowed()).toBe(false);
+    process.env.ALLOW_DEMO_WRITES = "true";
+    expect(demoWritesAllowed()).toBe(true);
+  });
+});
+
+describe("anonymous store access", () => {
+  it("returns 401 for store reads and mutations without a merchant session", async () => {
+    process.env.NODE_ENV = "production";
+    const templateParams = { params: Promise.resolve({ id: "template-1" }) };
+    const orderParams = { params: Promise.resolve({ id: "order-1" }) };
+    const calls = [
+      bootstrap(new Request("http://localhost/api/bootstrap")),
+      listTemplates(new Request("http://localhost/api/templates")),
+      printPdf(new Request("http://localhost/api/print", { method: "POST", body: JSON.stringify({ quantities: { a: 1 } }) })),
+      generateBarcodes(new Request("http://localhost/api/barcodes/generate", { method: "POST", body: JSON.stringify({ variantIds: ["a"] }) })),
+      barcodeImage(new Request("http://localhost/api/barcode?text=ABC")),
+      saveTemplate(new Request("http://localhost/api/templates", { method: "POST", body: JSON.stringify({ name: "A" }) })),
+      updateTemplate(new Request("http://localhost/api/templates/template-1", { method: "PATCH", body: JSON.stringify({ name: "B" }) }), templateParams),
+      deleteTemplate(new Request("http://localhost/api/templates/template-1", { method: "DELETE" }), templateParams),
+      changePlan(new Request("http://localhost/api/plan", { method: "POST", body: JSON.stringify({ plan: "pro" }) })),
+      readLogo(new Request("http://localhost/api/logo")),
+      uploadLogo(new Request("http://localhost/api/logo", { method: "POST", body: new FormData() })),
+      deleteLogo(new Request("http://localhost/api/logo", { method: "DELETE" })),
+      matchCsv(new Request("http://localhost/api/csv", { method: "POST", body: JSON.stringify({ csv: "sku,qty\nA,1" }) })),
+      listOrders(new Request("http://localhost/api/orders")),
+      readOrder(new Request("http://localhost/api/orders/order-1"), orderParams),
+    ];
+    const responses = await Promise.all(calls);
+    expect(responses.map((response) => response.status)).toEqual(Array(calls.length).fill(401));
+  });
+
+  it("does not serve the shared demo catalog from production bootstrap", async () => {
+    process.env.NODE_ENV = "production";
+    process.env.ALLOW_DEMO_MODE = "true";
+    const response = await bootstrap(new Request("http://localhost/api/bootstrap"));
+    expect(response.status).toBe(401);
+    const payload = await response.json();
+    expect(payload.catalog).toBeUndefined();
+  });
+});
+
+describe("merchant sessions", () => {
+  it("rejects an expired session and deletes it", async () => {
+    const db = await prisma();
+    const id = randomUUID();
+    await db.session.create({
+      data: {
+        id,
+        shop: "northline-supply.myshopify.com",
+        state: "state",
+        accessToken: "token",
+        expiresAt: new Date(Date.now() - 60_000),
+      },
+    });
+    cookieJar.set(SESSION_COOKIE, id);
+    const response = await bootstrap(new Request("http://localhost/api/bootstrap"));
+    expect(response.status).toBe(401);
+    expect(await db.session.findUnique({ where: { id } })).toBeNull();
+  });
+
+  it("invalidates the server session on logout", async () => {
+    const db = await prisma();
+    const id = randomUUID();
+    await db.session.create({
+      data: {
+        id,
+        shop: "northline-supply.myshopify.com",
+        state: "state",
+        accessToken: "token",
+        expiresAt: new Date(Date.now() + 60_000),
+      },
+    });
+    cookieJar.set(SESSION_COOKIE, id);
+    const response = await logout(new Request("http://localhost/api/auth/logout", { method: "POST" }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
+    expect(await db.session.findUnique({ where: { id } })).toBeNull();
+    cookieJar.set(SESSION_COOKIE, id);
+    const blocked = await bootstrap(new Request("http://localhost/api/bootstrap"));
+    expect(blocked.status).toBe(401);
+  });
+});
+
+describe("rate limits and webhooks", () => {
+  it("returns 429 with Retry-After after too many PDF requests", async () => {
+    process.env.NODE_ENV = "development";
+    process.env.ALLOW_DEMO_MODE = "true";
+    process.env.ALLOW_DEMO_WRITES = "true";
+    let limited: Response | null = null;
+    process.env.NODE_ENV = "production";
+    delete process.env.ALLOW_DEMO_MODE;
+    delete process.env.ALLOW_DEMO_WRITES;
+    for (let index = 0; index < 11; index += 1) {
+      const response = await printPdf(
+        new Request("http://localhost/api/print", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.10" },
+          body: JSON.stringify({ quantities: {} }),
+        }),
+      );
+      if (response.status === 429) limited = response;
+    }
+    expect(limited?.status).toBe(429);
+    expect(limited?.headers.get("Retry-After")).toMatch(/^\d+$/);
+  });
+
+  it("returns 429 with Retry-After after too many barcode generate requests", async () => {
+    process.env.NODE_ENV = "production";
+    let limited: Response | null = null;
+    for (let index = 0; index < 21; index += 1) {
+      const response = await generateBarcodes(
+        new Request("http://localhost/api/barcodes/generate", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.12" },
+          body: JSON.stringify({ variantIds: ["a"] }),
+        }),
+      );
+      if (response.status === 429) limited = response;
+    }
+    expect(limited?.status).toBe(429);
+    expect(limited?.headers.get("Retry-After")).toMatch(/^\d+$/);
+  });
+
+  it("returns 429 after too many barcode image requests", async () => {
+    process.env.NODE_ENV = "production";
+    let limited: Response | null = null;
+    for (let index = 0; index < 61; index += 1) {
+      const response = await barcodeImage(
+        new Request("http://localhost/api/barcode?text=ABC123", {
+          headers: { "x-forwarded-for": "203.0.113.11" },
+        }),
+      );
+      if (response.status === 429) limited = response;
+    }
+    expect(limited?.status).toBe(429);
+    expect(limited?.headers.get("Retry-After")).toMatch(/^\d+$/);
+  });
+
+  it("rejects a compliance webhook with an invalid HMAC", async () => {
+    process.env.SHOPIFY_API_SECRET = "test-secret";
+    const response = await compliance(
+      new Request("http://localhost/api/webhooks/compliance", {
+        method: "POST",
+        headers: { "x-shopify-hmac-sha256": "nope", "x-shopify-topic": "shop/redact" },
+        body: JSON.stringify({ shop_domain: "northline-supply.myshopify.com" }),
+      }),
+    );
+    expect(response.status).toBe(401);
+  });
+});

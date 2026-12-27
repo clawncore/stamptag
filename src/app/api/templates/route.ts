@@ -1,14 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { badRequest, json } from "@/lib/http";
-import { featureAllowed, getShopContext } from "@/lib/shop-context";
+import { requireStoreAccess } from "@/lib/guard";
+import { featureAllowed } from "@/lib/shop-context";
 import { DEFAULT_DESIGN } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const context = await getShopContext();
+export async function GET(request: Request) {
+  const access = await requireStoreAccess(request);
+  if ("error" in access) return access.error;
+  const context = access.context;
   const db = await prisma();
   const templates = await db.labelTemplate.findMany({
     where: { shopId: context.shopId },
@@ -23,7 +26,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const context = await getShopContext();
+  const access = await requireStoreAccess(request, { write: true });
+  if ("error" in access) return access.error;
+  const context = access.context;
   const body = (await request.json().catch(() => null)) as {
     name?: string;
     config?: unknown;
@@ -31,7 +36,6 @@ export async function POST(request: Request) {
     duplicateOf?: string;
   } | null;
   const db = await prisma();
-  if (context.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
   if (!featureAllowed(context, "templates")) {
     return json({ error: "Saved templates are included on Pro and Plus.", upgrade: true }, 402);
   }

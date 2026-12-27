@@ -146,6 +146,10 @@ export function LabelApp() {
 
   const refresh = useCallback(async () => {
     const response = await fetch("/api/bootstrap");
+    if (response.status === 401) {
+      window.location.href = "/";
+      return;
+    }
     if (!response.ok) {
       const payload = (await response.json().catch(() => null)) as { error?: string } | null;
       throw new Error(payload?.error || "Could not load the label printer");
@@ -535,28 +539,41 @@ export function LabelApp() {
               <div className="page-brand">
                 <img src="/stamptag-icon.png" alt="StampTag" width={32} height={32} />
               </div>
-              {view === "print" && data?.mode !== "setup" ? (
-                <div className="header-actions" role="group" aria-label="Label print actions">
-                  <Button size="large" onClick={() => preparePdf("download")} disabled={busy || labelCount === 0}>
-                    Download PDF
-                  </Button>
+              <div className="header-actions" role="group" aria-label="Label print actions">
+                {view === "print" && data?.mode !== "setup" ? (
+                  <>
+                    <Button size="large" onClick={() => preparePdf("download")} disabled={busy || labelCount === 0}>
+                      Download PDF
+                    </Button>
+                    <Button
+                      size="large"
+                      variant="primary"
+                      icon={PrintIcon}
+                      onClick={() => preparePdf("print")}
+                      loading={busy}
+                      disabled={busy || labelCount === 0}
+                    >
+                      {printActionLabel()}
+                    </Button>
+                  </>
+                ) : null}
+                {data?.mode === "shopify" ? (
                   <Button
                     size="large"
-                    variant="primary"
-                    icon={PrintIcon}
-                    onClick={() => preparePdf("print")}
-                    loading={busy}
-                    disabled={busy || labelCount === 0}
+                    onClick={async () => {
+                      await fetch("/api/auth/logout", { method: "POST" });
+                      window.location.href = "/";
+                    }}
                   >
-                    {printActionLabel()}
+                    Sign out
                   </Button>
-                </div>
-              ) : null}
+                ) : null}
+              </div>
             </div>
             {data?.mode === "demo" ? (
               <Banner tone="info" title="Sample store is ready">
                 <p>
-                  Northline Supply sample products are loaded for testing. This sample catalog is hidden after Shopify credentials are set and a store installs StampTag.
+                  Northline Supply sample products are loaded for local testing only. Production never serves this shared sample store.
                 </p>
               </Banner>
             ) : null}

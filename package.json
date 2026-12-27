@@ -4,7 +4,7 @@
   "private": true,
   "description": "Barcode and price-tag label printer for Shopify retail.",
   "scripts": {
-    "dev": "node scripts/ensure-db.mjs && next dev --port 3000",
+    "dev": "ALLOW_DEMO_MODE=true ALLOW_DEMO_WRITES=true node scripts/ensure-db.mjs && ALLOW_DEMO_MODE=true ALLOW_DEMO_WRITES=true next dev --port 3000",
     "build": "node scripts/generate-prisma.mjs && next build && node scripts/migrate.mjs",
     "start": "node scripts/ensure-db.mjs && next start --port 3000",
     "test": "vitest run",

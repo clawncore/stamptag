@@ -1,15 +1,18 @@
 import { prisma } from "@/lib/db";
 import { badRequest, json } from "@/lib/http";
-import { featureAllowed, getShopContext } from "@/lib/shop-context";
+import { requireStoreAccess } from "@/lib/guard";
+import { featureAllowed } from "@/lib/shop-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_BYTES = 200_000;
 
-export async function GET() {
-  const context = await getShopContext();
-  if (context.mode === "setup" || !context.hasLogo) return new Response(null, { status: 404 });
+export async function GET(request: Request) {
+  const access = await requireStoreAccess(request);
+  if ("error" in access) return access.error;
+  const context = access.context;
+  if (!context.hasLogo) return new Response(null, { status: 404 });
   const db = await prisma();
   const shop = await db.shop.findUnique({ where: { id: context.shopId } });
   if (!shop?.logoData || !shop.logoMime) return new Response(null, { status: 404 });
@@ -22,8 +25,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const context = await getShopContext();
-  if (context.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
+  const access = await requireStoreAccess(request, { write: true, rate: { bucket: "logo-upload", limit: 10 } });
+  if ("error" in access) return access.error;
+  const context = access.context;
   if (!featureAllowed(context, "logo")) {
     return json({ error: "Logo upload is included on Plus.", upgrade: true }, 402);
   }
@@ -42,9 +46,10 @@ export async function POST(request: Request) {
   return json({ ok: true });
 }
 
-export async function DELETE() {
-  const context = await getShopContext();
-  if (context.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
+export async function DELETE(request: Request) {
+  const access = await requireStoreAccess(request, { write: true });
+  if ("error" in access) return access.error;
+  const context = access.context;
   const db = await prisma();
   await db.shop.update({
     where: { id: context.shopId },

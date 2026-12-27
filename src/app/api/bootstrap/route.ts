@@ -1,6 +1,7 @@
 import { PRESETS } from "@/lib/presets";
 import { PLANS, managedPricingUrl, remainingLabels, storeHandleFromDomain, usageLabel } from "@/lib/plans";
-import { featureAllowed, getShopContext, loadCatalog, usageFor } from "@/lib/shop-context";
+import { requireStoreAccess } from "@/lib/guard";
+import { featureAllowed, loadCatalog, usageFor } from "@/lib/shop-context";
 import { findDuplicateBarcodes } from "@/lib/barcodes";
 import { prisma } from "@/lib/db";
 import { DEMO_COLLECTIONS } from "@/lib/demo-store";
@@ -12,9 +13,9 @@ import { DEFAULT_DESIGN } from "@/lib/types";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    return await loadBootstrap();
+    return await loadBootstrap(request);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not load the label printer";
     console.error("bootstrap failed", message);
@@ -22,43 +23,11 @@ export async function GET() {
   }
 }
 
-async function loadBootstrap() {
-  const context = await getShopContext();
+async function loadBootstrap(request: Request) {
+  const access = await requireStoreAccess(request);
+  if ("error" in access) return access.error;
+  const context = access.context;
   const usage = await usageFor(context.shopId);
-
-  if (context.mode === "setup") {
-    return json({
-      mode: "setup",
-      shopifyConfigured: true,
-      shop: { id: "", domain: "", name: "Connect a Shopify store", currency: "USD" },
-      plan: "free",
-      plans: PLANS,
-      usage: {
-        ...usage,
-        remaining: remainingLabels("free", 0),
-        limit: PLANS.free.monthlyLabels,
-        label: usageLabel("free", 0),
-      },
-      features: {
-        purchaseOrders: false,
-        csv: false,
-        templates: false,
-        compareAt: false,
-        customDimensions: false,
-        logo: false,
-        multiTemplate: false,
-      },
-      presets: PRESETS,
-      collections: [],
-      catalog: [],
-      duplicates: [],
-      templates: [],
-      defaultDesign: DEFAULT_DESIGN,
-      hasLogo: false,
-      pricingUrl: null,
-      appHandle: shopifyAppHandle(),
-    });
-  }
 
   const db = await prisma();
   const [catalog, templates] = await Promise.all([

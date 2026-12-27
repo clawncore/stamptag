@@ -1,6 +1,6 @@
 # StampTag
 
-Barcode and price-tag labels for a Shopify catalog. When Shopify credentials are not set, the app opens on the Northline Supply sample store so every feature can be tried immediately.
+Barcode and price-tag labels for a Shopify catalog. Production asks the merchant to connect a store and never serves a shared writable sample catalog.
 
 ## What merchants can do
 
@@ -25,7 +25,7 @@ npm test
 npm run dev
 ```
 
-Open `http://127.0.0.1:3000`. The sample store appears only while Shopify credentials are unset.
+Open `http://127.0.0.1:3000`. `npm run dev` enables the local sample store. Production shows the connect screen until a merchant signs in.
 
 ## Shopify connection
 
@@ -38,6 +38,6 @@ Set these environment variables, then install the app on a store:
 - `SHOPIFY_APP_HANDLE` (optional, defaults to `stamptag`)
 - `SUPPORT_EMAIL` (optional, defaults to `support@stamptag.app`)
 
-Once those credentials are set, sample products are not shown. A store has to install StampTag before catalog data loads.
+A store has to install StampTag and keep a valid session before catalog data loads. Sessions expire after 24 hours, and Sign out ends the session immediately.
 
 `shopify.app.toml` lists the Admin API scopes, including purchase-order read access on API version 2026-10.

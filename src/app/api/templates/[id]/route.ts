@@ -1,13 +1,15 @@
 import { prisma } from "@/lib/db";
 import { badRequest, json } from "@/lib/http";
-import { featureAllowed, getShopContext } from "@/lib/shop-context";
+import { requireStoreAccess } from "@/lib/guard";
+import { featureAllowed } from "@/lib/shop-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
-  const shop = await getShopContext();
-  if (shop.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
+  const access = await requireStoreAccess(request, { write: true });
+  if ("error" in access) return access.error;
+  const shop = access.context;
   if (!featureAllowed(shop, "templates")) {
     return json({ error: "Saved templates are included on Pro and Plus.", upgrade: true }, 402);
   }
@@ -38,9 +40,10 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   return json({ template: { ...template, config: JSON.parse(template.config) } });
 }
 
-export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
-  const shop = await getShopContext();
-  if (shop.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
+export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
+  const access = await requireStoreAccess(request, { write: true });
+  if ("error" in access) return access.error;
+  const shop = access.context;
   if (!featureAllowed(shop, "templates")) {
     return json({ error: "Saved templates are included on Pro and Plus.", upgrade: true }, 402);
   }

@@ -1,7 +1,8 @@
 import { findDuplicateBarcodes, planBarcodeGeneration } from "@/lib/barcodes";
 import { prisma } from "@/lib/db";
 import { badRequest, json } from "@/lib/http";
-import { getShopContext, loadCatalog } from "@/lib/shop-context";
+import { requireStoreAccess } from "@/lib/guard";
+import { loadCatalog } from "@/lib/shop-context";
 import { writeVariantBarcodes } from "@/lib/shopify-admin";
 import type { BarcodeFormat } from "@/lib/types";
 
@@ -9,6 +10,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const access = await requireStoreAccess(request, { write: true, rate: { bucket: "barcode-generate", limit: 20 } });
+  if ("error" in access) return access.error;
+  const context = access.context;
   const body = (await request.json().catch(() => null)) as {
     variantIds?: string[];
     format?: BarcodeFormat;
@@ -20,9 +24,6 @@ export async function POST(request: Request) {
   if (format !== "code128" && format !== "ean13" && format !== "upca") {
     return badRequest("Unsupported barcode format");
   }
-
-  const context = await getShopContext();
-  if (context.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
   const catalog = await loadCatalog(context);
   const plan = planBarcodeGeneration(catalog, {
     variantIds: body.variantIds,

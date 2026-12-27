@@ -1,3 +1,4 @@
+import { requireStoreAccess } from "@/lib/guard";
 import { renderBarcodePng } from "@/lib/pdf";
 import type { BarcodeFormat } from "@/lib/types";
 
@@ -5,6 +6,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  const access = await requireStoreAccess(request, { rate: { bucket: "barcode-image", limit: 60 } });
+  if ("error" in access) return access.error;
   const url = new URL(request.url);
   const text = (url.searchParams.get("text") ?? "").slice(0, 48);
   const formatParam = url.searchParams.get("format") ?? "code128";

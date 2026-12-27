@@ -2,13 +2,15 @@ import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
 import { badRequest, json } from "@/lib/http";
 import { isPlanId } from "@/lib/plans";
-import { getShopContext } from "@/lib/shop-context";
+import { requireStoreAccess } from "@/lib/guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const context = await getShopContext();
+  const access = await requireStoreAccess(request, { write: true });
+  if ("error" in access) return access.error;
+  const context = access.context;
   if (context.mode !== "demo") {
     return json({ error: "Live plan changes come from Shopify Managed Pricing." }, 400);
   }

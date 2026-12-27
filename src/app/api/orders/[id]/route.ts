@@ -1,14 +1,16 @@
 import { DEMO_PURCHASE_ORDERS, DEMO_TRANSFERS } from "@/lib/demo-store";
-import { featureAllowed, getShopContext } from "@/lib/shop-context";
+import { requireStoreAccess } from "@/lib/guard";
+import { featureAllowed } from "@/lib/shop-context";
 import { fetchShopifyPurchaseOrderLines } from "@/lib/shopify-admin";
 import { badRequest, json } from "@/lib/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
-  const shop = await getShopContext();
-  if (shop.mode === "setup") return json({ error: "Connect a Shopify store first." }, 409);
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+  const access = await requireStoreAccess(request);
+  if ("error" in access) return access.error;
+  const shop = access.context;
   if (!featureAllowed(shop, "purchaseOrders")) {
     return json({ error: "Purchase orders and transfers are unavailable on this plan.", upgrade: true }, 402);
   }
