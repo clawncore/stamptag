@@ -7,7 +7,7 @@ Barcode and price-tag labels for a Shopify catalog. Production shows the StampTa
 - Choose variants by search, collection, purchase order, inventory transfer, or CSV.
 - Select every visible product at once, or match stock counts, instead of checking rows one by one.
 - Keep print quantities at 0 until they set them.
-- See which products already had labels printed, combine Printed, Stock, Barcode, and This job filters, and confirm before printing those products again.
+- See which products already had labels printed, combine Printed, Stock, Barcode, and This job filters, and use Print again when another set is intentional.
 - Generate missing CODE128, EAN-13, or UPC-A barcodes without overwriting existing ones. Barcodes come from the Shopify variant and can be created in StampTag when that field is empty.
 - Print calibrated Avery sheets, thermal rolls, or custom sizes, including a start-at-sticker picker.
 - Track monthly label usage and upgrade through Shopify Managed Pricing.

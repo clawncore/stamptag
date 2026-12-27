@@ -18,7 +18,7 @@ import {
 } from "../src/lib/pdf-filename";
 import { resolveVariantImageUrl, shopifyThumbnailUrl } from "../src/lib/product-image";
 import { matchesCatalogFilters, printedOnDay } from "../src/lib/catalog-filter";
-import { printedBadge, printedCount, printedTodayCount, reprintProductCount } from "../src/lib/print-track";
+import { printedBadge, printedCount, printedTodayCount, reprintConfirmMessage, reprintProductCount } from "../src/lib/print-track";
 import type { CatalogVariant } from "../src/lib/types";
 import { CATALOG_VARIANT_PAGE_SIZE } from "../src/lib/shopify-admin";
 import { supportEmail } from "../src/lib/support";
@@ -358,6 +358,13 @@ describe("printed label tracking", () => {
   it("labels a product that has never been printed", () => {
     expect(printedBadge(undefined)).toBe("Not printed");
     expect(printedBadge(printed["gid://variant/1"])).toContain("Printed 4");
+  });
+
+  it("asks Print again when a reprint is intentional", () => {
+    expect(reprintConfirmMessage(1)).toBe(
+      "Print again? 1 product in this job already has printed labels. Continue if you want to print them again.",
+    );
+    expect(reprintConfirmMessage(2)).toContain("Print again?");
   });
 });
 

@@ -28,6 +28,12 @@ export function printedTodayCount(printed: Record<string, PrintedRecord> | undef
   }).length;
 }
 
+export function reprintConfirmMessage(reprintCount: number): string {
+  const products = reprintCount === 1 ? "1 product" : `${reprintCount} products`;
+  const verb = reprintCount === 1 ? "has" : "have";
+  return `Print again? ${products} in this job already ${verb} printed labels. Continue if you want to print them again.`;
+}
+
 export function printedBadge(record: PrintedRecord | undefined): string {
   if (!record || record.labelsPrinted <= 0) return "Not printed";
   const when = new Date(record.lastPrintedAt);

@@ -47,7 +47,14 @@ import {
   type PrintFilter,
   type StockFilter,
 } from "@/lib/catalog-filter";
-import { printedBadge, printedCount, printedTodayCount, reprintProductCount, type PrintedRecord } from "@/lib/print-track";
+import {
+  printedBadge,
+  printedCount,
+  printedTodayCount,
+  reprintConfirmMessage,
+  reprintProductCount,
+  type PrintedRecord,
+} from "@/lib/print-track";
 import { customLayout } from "@/lib/presets";
 import {
   DEFAULT_DESIGN,
@@ -292,6 +299,8 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
   const previewVariant = visible.find((variant) => (quantities[variant.id] ?? 0) > 0) ?? visible[0] ?? null;
   const missing = (data?.catalog ?? []).filter((variant) => !variant.barcode.trim());
   const reprintCount = reprintProductCount(quantities, data?.printed);
+  const queuedProductCount = Object.values(quantities).filter((quantity) => quantity > 0).length;
+  const reprintOnly = reprintCount > 0 && reprintCount === queuedProductCount;
 
   function applyVisibleQuantities(nextQuantity: (variant: CatalogVariant) => number) {
     setQuantities((current) => {
@@ -378,6 +387,8 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
 
   function printActionLabel() {
     if (busy) return "Preparing PDF…";
+    if (reprintOnly && labelCount === 1) return "Print again";
+    if (reprintOnly && labelCount > 1) return `Print ${labelCount} labels again`;
     if (labelCount === 1) return "Print 1 label";
     if (labelCount > 1) return `Print ${labelCount} labels`;
     return "Print labels";
@@ -398,9 +409,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
       if (!proceed) return;
     }
     if (reprintCount > 0) {
-      const proceed = window.confirm(
-        `${reprintCount} ${reprintCount === 1 ? "product" : "products"} in this job already ${reprintCount === 1 ? "has" : "have"} printed labels. Print again only if you need replacements.`,
-      );
+      const proceed = window.confirm(reprintConfirmMessage(reprintCount));
       if (!proceed) return;
     }
     const printWindow = mode === "print" ? window.open("", "_blank") : null;
@@ -672,7 +681,7 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
           secondaryActions={[
             ...(embedded ? [{ content: "Menu", onAction: () => setMobileNav(true) }] : []),
             ...(view === "print" && data?.mode !== "setup"
-              ? [{ content: "Download PDF", disabled: busy || labelCount === 0, onAction: () => preparePdf("download") }]
+              ? [{ content: reprintOnly ? "Download again" : "Download PDF", disabled: busy || labelCount === 0, onAction: () => preparePdf("download") }]
               : []),
             ...(signedInShop && !embedded
               ? [
@@ -717,10 +726,14 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
               </Banner>
             ) : null}
             {view === "print" && reprintCount > 0 ? (
-              <Banner tone="warning" title="Some of these products already have printed labels">
+              <Banner
+                tone="warning"
+                title="Print again?"
+                action={{ content: printActionLabel(), onAction: () => preparePdf("print"), loading: busy }}
+              >
                 <p>
-                  {reprintCount} {reprintCount === 1 ? "product" : "products"} in this job {reprintCount === 1 ? "was" : "were"} printed
-                  before. Print again only if you need replacements. Use Printed: Not printed yet to queue products that still need labels.
+                  {reprintCount} {reprintCount === 1 ? "product" : "products"} in this job {reprintCount === 1 ? "already has" : "already have"} printed
+                  labels. Continue if you want to print them again. Use Printed: Not printed yet if you only want products that still need labels.
                 </p>
               </Banner>
             ) : null}
@@ -876,12 +889,19 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                           <Button onClick={() => applyVisibleQuantities((variant) => (printedCount(data?.printed, variant.id) > 0 ? 0 : 1))}>
                             Select not printed
                           </Button>
+                          <Button
+                            onClick={() =>
+                              applyVisibleQuantities((variant) => (printedCount(data?.printed, variant.id) > 0 ? 1 : 0))
+                            }
+                          >
+                            Print again
+                          </Button>
                           <Button onClick={() => setAll("stock")}>Match stock count</Button>
                           <Button onClick={matchPoQuantities}>Match PO quantity</Button>
                           <Button onClick={() => setAll(0)}>Clear visible</Button>
                         </InlineStack>
                         <Text as="p" tone="subdued">
-                          Quantities start at 0. Select not printed queues only products that have no printed labels yet. After a print, quantities return to 0 so the same job is not printed twice by accident. {labelCount} {labelCount === 1 ? "label" : "labels"} in this job.
+                          Quantities start at 0. Select not printed queues products that still need labels. Print again queues products that already have printed labels, for when you want another set. After a print, quantities return to 0. {labelCount} {labelCount === 1 ? "label" : "labels"} in this job.
                         </Text>
                         <Divider />
                         <div className="variant-row variant-row-head">
@@ -929,6 +949,19 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
                                 <Badge tone={printedCount(data?.printed, variant.id) > 0 ? "success" : "info"}>
                                   {printedBadge(data?.printed?.[variant.id])}
                                 </Badge>
+                                {printedCount(data?.printed, variant.id) > 0 ? (
+                                  <span onClick={(event) => event.stopPropagation()}>
+                                    <Button
+                                      size="slim"
+                                      onClick={() => {
+                                        setQuantities((current) => ({ ...current, [variant.id]: 1 }));
+                                        setSelected((current) => ({ ...current, [variant.id]: true }));
+                                      }}
+                                    >
+                                      Print again
+                                    </Button>
+                                  </span>
+                                ) : null}
                               </div>
                               <Box width="88px">
                                 <span onClick={(event) => event.stopPropagation()}>

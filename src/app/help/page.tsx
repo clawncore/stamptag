@@ -78,8 +78,9 @@ export default function HelpPage() {
       <p>
         StampTag remembers which products already had labels printed. Each row shows Not printed, or Printed with the
         label count and date. Use Printed: Not printed yet when you come back later, and add Stock or Barcode if you want
-        a smaller list. Printed today shows what already went out in this session. If a job includes products that were
-        printed before, StampTag asks you to confirm. Print those again only when you need replacement labels.
+        a smaller list. Printed today shows what already went out in this session. To print a product again, use Print
+        again on that row, or Print again above the list. StampTag asks Print again? before it prints products that
+        already have labels. Continue if you want another set.
       </p>
 
       <h2>2. Missing barcodes</h2>
