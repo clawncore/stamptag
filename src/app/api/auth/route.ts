@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { oauthStateCookie } from "@/lib/session";
 import { isValidShopDomain, normalizeShopDomain, shopifyAppUrl, shopifyConfigured } from "@/lib/shopify-config";
 import { buildAuthorizeUrl, createOAuthState } from "@/lib/shopify-oauth";
 
@@ -27,6 +28,9 @@ export async function GET(request: Request) {
 
   const state = createOAuthState();
   const db = await prisma();
+  await db.oAuthState.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } } });
   await db.oAuthState.create({ data: { id: state, shop } });
-  return Response.redirect(buildAuthorizeUrl(shop, state));
+  const response = Response.redirect(buildAuthorizeUrl(shop, state));
+  response.headers.append("Set-Cookie", oauthStateCookie(state, shop, request));
+  return response;
 }

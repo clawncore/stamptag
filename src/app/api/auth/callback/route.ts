@@ -1,25 +1,61 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { SESSION_TTL_MS, sessionCookie } from "@/lib/session";
+import {
+  SESSION_TTL_MS,
+  clearOauthStateCookie,
+  readOauthStateCookie,
+  sessionCookie,
+} from "@/lib/session";
 import { isValidShopDomain, shopifyConfigured } from "@/lib/shopify-config";
 import { exchangeAccessToken, verifyShopifyHmac } from "@/lib/shopify-oauth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function redirectHome(request: Request, sessionId?: string) {
+  const response = new Response(null, {
+    status: 302,
+    headers: { Location: "/", "Cache-Control": "private, no-store" },
+  });
+  if (sessionId) response.headers.append("Set-Cookie", sessionCookie(sessionId, request));
+  response.headers.append("Set-Cookie", clearOauthStateCookie(request));
+  return response;
+}
+
+function restartAuth(shop: string) {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: `/api/auth?shop=${encodeURIComponent(shop)}`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+}
+
+function connectError(message: string) {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: `/?error=${encodeURIComponent(message)}`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+}
+
 export async function GET(request: Request) {
   const limited = await enforceRateLimit(request, "auth-callback", 20);
   if (limited) return limited;
   if (!shopifyConfigured()) {
-    return new Response("Shopify credentials are not configured.", { status: 400 });
+    return connectError("Shopify connection is not configured on this server yet.");
   }
+
   const url = new URL(request.url);
   const shop = url.searchParams.get("shop")?.trim().toLowerCase() ?? "";
   const code = url.searchParams.get("code") ?? "";
   const state = url.searchParams.get("state") ?? "";
   if (!isValidShopDomain(shop) || !code || !state) {
-    return new Response("Invalid OAuth callback.", { status: 400 });
+    return connectError("Shopify did not return a complete sign-in response. Try connecting again.");
   }
   if (!verifyShopifyHmac(url.searchParams)) {
     return new Response("Shopify HMAC check failed.", { status: 401 });
@@ -27,33 +63,52 @@ export async function GET(request: Request) {
 
   const db = await prisma();
   const stored = await db.oAuthState.findUnique({ where: { id: state } });
-  if (!stored || stored.shop !== shop) {
-    return new Response("OAuth state did not match.", { status: 401 });
+  const cookieState = await readOauthStateCookie();
+  const cookieMatches = cookieState?.state === state && cookieState.shop === shop;
+
+  if (stored?.sessionId) {
+    const existing = await db.session.findUnique({ where: { id: stored.sessionId } });
+    if (existing?.accessToken && existing.expiresAt && existing.expiresAt.getTime() > Date.now()) {
+      return redirectHome(request, existing.id);
+    }
   }
-  await db.oAuthState.delete({ where: { id: state } });
 
-  const token = await exchangeAccessToken(shop, code);
-  const sessionId = randomUUID();
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await db.session.create({
-    data: {
-      id: sessionId,
-      shop,
-      state,
-      isOnline: false,
-      scope: token.scope,
-      accessToken: token.accessToken,
-      expiresAt,
-      expires: expiresAt,
-    },
-  });
-  await db.shop.upsert({
-    where: { id: shop },
-    create: { id: shop, domain: shop, name: shop.replace(".myshopify.com", ""), accessToken: token.accessToken },
-    update: { accessToken: token.accessToken },
-  });
+  const stateMatches = Boolean(stored && stored.shop === shop && !stored.consumedAt) || cookieMatches;
+  if (!stateMatches) {
+    return restartAuth(shop);
+  }
 
-  const response = Response.redirect(new URL("/", url.origin));
-  response.headers.append("Set-Cookie", sessionCookie(sessionId, request));
-  return response;
+  if (!stored) {
+    await db.oAuthState.create({ data: { id: state, shop } });
+  }
+
+  try {
+    const token = await exchangeAccessToken(shop, code);
+    const sessionId = randomUUID();
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+    await db.session.create({
+      data: {
+        id: sessionId,
+        shop,
+        state,
+        isOnline: false,
+        scope: token.scope,
+        accessToken: token.accessToken,
+        expiresAt,
+        expires: expiresAt,
+      },
+    });
+    await db.shop.upsert({
+      where: { id: shop },
+      create: { id: shop, domain: shop, name: shop.replace(".myshopify.com", ""), accessToken: token.accessToken },
+      update: { accessToken: token.accessToken },
+    });
+    await db.oAuthState.update({
+      where: { id: state },
+      data: { sessionId, consumedAt: new Date() },
+    });
+    return redirectHome(request, sessionId);
+  } catch {
+    return restartAuth(shop);
+  }
 }

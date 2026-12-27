@@ -84,7 +84,9 @@ model BarcodeOverride {
 }
 
 model OAuthState {
-  id        String   @id
-  shop      String
-  createdAt DateTime @default(now())
+  id         String    @id
+  shop       String
+  sessionId  String?
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
 }

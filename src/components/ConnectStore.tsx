@@ -1,17 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { normalizeShopDomain } from "@/lib/shopify-config";
 import { SiteFooter } from "./SiteFooter";
 
 export function ConnectStore({ configured, error = "" }: { configured: boolean; error?: string }) {
   const [shop, setShop] = useState("");
-
-  useEffect(() => {
-    fetch("/api/auth/logout", { method: "POST" })
-      .then((response) => response.arrayBuffer())
-      .catch(() => undefined);
-  }, []);
 
   return (
     <main className="connect-shell">
