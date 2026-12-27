@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
+import { postgresClientConfig, withDatabaseSsl } from "./pg-config.mjs";
 
 const url = process.env.DATABASE_URL?.trim() ?? "";
 const files = (await readdir("migrations").catch(() => []))
@@ -11,9 +12,9 @@ if (!url.startsWith("postgres") || files.length === 0) {
   process.exit(0);
 }
 
-const client = new pg.Client({
-  connectionString: process.env.DATABASE_URL_UNPOOLED?.trim() || url,
-});
+const client = new pg.Client(
+  postgresClientConfig(withDatabaseSsl(process.env.DATABASE_URL_UNPOOLED?.trim() || url)),
+);
 await client.connect();
 try {
   await client.query("set lock_timeout = '60s'");

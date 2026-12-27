@@ -13,9 +13,21 @@ function isPostgresUrl(url: string): boolean {
   return url.startsWith("postgres://") || url.startsWith("postgresql://");
 }
 
+function withDatabaseSsl(url: string): string {
+  if (!/supabase\.(co|com)/i.test(url) || /[?&]sslmode=/.test(url)) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}sslmode=require`;
+}
+
+function postgresClientConfig(connectionString: string) {
+  if (/supabase\.(co|com)/i.test(connectionString)) {
+    return { connectionString, ssl: { rejectUnauthorized: false } };
+  }
+  return { connectionString };
+}
+
 function databaseUrl(): string {
   const url = process.env.DATABASE_URL?.trim() ?? "";
-  if (isPostgresUrl(url)) return url;
+  if (isPostgresUrl(url)) return withDatabaseSsl(url);
   const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
   const building =
     process.env.npm_lifecycle_event === "build" || process.env.NEXT_PHASE === "phase-production-build";
@@ -26,9 +38,9 @@ function databaseUrl(): string {
 }
 
 async function ensurePostgresSchema(url: string): Promise<void> {
-  const client = new pg.Client({
-    connectionString: process.env.DATABASE_URL_UNPOOLED?.trim() || url,
-  });
+  const client = new pg.Client(
+    postgresClientConfig(withDatabaseSsl(process.env.DATABASE_URL_UNPOOLED?.trim() || url)),
+  );
   await client.connect();
   try {
     await client.query("select pg_advisory_lock(7272741)");
