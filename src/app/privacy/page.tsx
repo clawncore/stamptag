@@ -57,7 +57,7 @@ export default function PrivacyPage() {
 
       <h2>Cookies</h2>
       <p>
-        StampTag sets an HttpOnly session cookie after Shopify OAuth so the embedded app can recognize the installed shop.
+        StampTag sets an HttpOnly session cookie after Shopify OAuth so the app can recognize the installed shop.
         Demo mode may also store the selected plan in a cookie. These cookies are required for the app to function.
       </p>
 

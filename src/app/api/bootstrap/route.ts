@@ -14,7 +14,10 @@ function merchantCatalogError(message: string) {
   if (/access denied|ACCESS_DENIED|not approved for/i.test(message)) {
     return "This store has not granted StampTag permission to read products. Reconnect the store and approve the requested permissions.";
   }
-  return "StampTag could not load products from this Shopify store. Reconnect the store and try again.";
+  if (/returned 401|Invalid API key or access token/i.test(message)) {
+    return "Shopify sign-in expired. Reconnect the store and try again.";
+  }
+  return "Products could not be loaded from Shopify. Try again.";
 }
 
 export const runtime = "nodejs";

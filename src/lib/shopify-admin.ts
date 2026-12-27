@@ -4,7 +4,9 @@ import type { PlanId } from "./types";
 import { resolveVariantImageUrl } from "./product-image";
 import type { CatalogVariant, PurchaseOrderLine, PurchaseOrderSummary } from "./types";
 
-type GraphQlResponse<T> = { data?: T; errors?: Array<{ message: string }> };
+type GraphQlResponse<T> = { data?: T; errors?: Array<{ message: string; extensions?: { code?: string } }> };
+
+export const CATALOG_VARIANT_PAGE_SIZE = 25;
 
 async function adminGraphql<T>(shop: string, token: string, query: string, variables?: Record<string, unknown>): Promise<T> {
   const response = await fetch(`https://${shop}/admin/api/${API_VERSION}/graphql.json`, {
@@ -20,99 +22,114 @@ async function adminGraphql<T>(shop: string, token: string, query: string, varia
   }
   const payload = (await response.json()) as GraphQlResponse<T>;
   if (payload.errors?.length) {
-    throw new Error(payload.errors.map((error) => error.message).join("; "));
+    throw new Error(
+      payload.errors
+        .map((error) => [error.extensions?.code, error.message].filter(Boolean).join(": "))
+        .join("; "),
+    );
   }
   if (!payload.data) throw new Error("Shopify Admin API returned no data");
   return payload.data;
 }
 
-const PRODUCT_QUERY = `#graphql
-  query Catalog($cursor: String) {
-    products(first: 50, after: $cursor) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        id
-        title
-        collections(first: 10) { nodes { id } }
-        featuredImage { url(transform: { maxWidth: 80, maxHeight: 80 }) }
-        featuredMedia { preview { image { url(transform: { maxWidth: 80, maxHeight: 80 }) } } }
-        variants(first: 100) {
-          nodes {
+function catalogQuery(pageSize: number) {
+  return `#graphql
+    query Catalog($cursor: String) {
+      productVariants(first: ${pageSize}, after: $cursor) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          id
+          title
+          sku
+          barcode
+          price
+          compareAtPrice
+          inventoryQuantity
+          media(first: 1) {
+            nodes {
+              preview { image { url } }
+              ... on MediaImage { image { url } }
+            }
+          }
+          product {
             id
             title
-            sku
-            barcode
-            price
-            compareAtPrice
-            inventoryQuantity
-            image { url(transform: { maxWidth: 80, maxHeight: 80 }) }
-            media(first: 1) {
-              nodes {
-                ... on MediaImage { image { url(transform: { maxWidth: 80, maxHeight: 80 }) } }
-              }
-            }
+            featuredMedia { preview { image { url } } }
+            collections(first: 10) { nodes { id } }
           }
         }
       }
     }
+  `;
+}
+
+type CatalogVariantNode = {
+  id: string;
+  title: string;
+  sku: string | null;
+  barcode: string | null;
+  price: string;
+  compareAtPrice: string | null;
+  inventoryQuantity: number | null;
+  media: {
+    nodes: Array<{
+      image?: { url: string | null } | null;
+      preview?: { image?: { url: string | null } | null } | null;
+    }>;
+  };
+  product: {
+    id: string;
+    title: string;
+    featuredMedia: { preview: { image: { url: string | null } | null } | null } | null;
+    collections: { nodes: Array<{ id: string }> };
+  };
+};
+
+type CatalogPage = {
+  productVariants: {
+    pageInfo: { hasNextPage: boolean; endCursor: string | null };
+    nodes: CatalogVariantNode[];
+  };
+};
+
+async function fetchCatalogPage(shop: string, token: string, cursor: string | null, pageSize: number): Promise<CatalogPage> {
+  try {
+    return await adminGraphql<CatalogPage>(shop, token, catalogQuery(pageSize), { cursor });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (pageSize > 10 && /MAX_COST_EXCEEDED|max cost/i.test(message)) {
+      return fetchCatalogPage(shop, token, cursor, 10);
+    }
+    throw error;
   }
-`;
+}
 
 export async function fetchShopifyCatalog(shop: string, token: string): Promise<CatalogVariant[]> {
   const variants: CatalogVariant[] = [];
   let cursor: string | null = null;
-  for (let page = 0; page < 20; page += 1) {
-    type CatalogPage = {
-      products: {
-        pageInfo: { hasNextPage: boolean; endCursor: string | null };
-        nodes: Array<{
-          id: string;
-          title: string;
-          collections: { nodes: Array<{ id: string }> };
-          featuredImage: { url: string | null } | null;
-          featuredMedia: { preview: { image: { url: string | null } | null } | null } | null;
-          variants: {
-            nodes: Array<{
-              id: string;
-              title: string;
-              sku: string | null;
-              barcode: string | null;
-              price: string;
-              compareAtPrice: string | null;
-              inventoryQuantity: number | null;
-              image: { url: string | null } | null;
-              media: { nodes: Array<{ image?: { url: string | null } | null }> };
-            }>;
-          };
-        }>;
-      };
-    };
-    const data: CatalogPage = await adminGraphql<CatalogPage>(shop, token, PRODUCT_QUERY, { cursor });
-
-    for (const product of data.products.nodes) {
-      for (const variant of product.variants.nodes) {
-        variants.push({
-          id: variant.id,
-          productId: product.id,
-          productTitle: product.title,
-          variantTitle: variant.title,
-          sku: variant.sku ?? "",
-          barcode: variant.barcode ?? "",
-          price: variant.price,
-          compareAtPrice: variant.compareAtPrice,
-          inventoryQuantity: variant.inventoryQuantity ?? 0,
-          collectionIds: product.collections.nodes.map((collection) => collection.id),
-          imageUrl: resolveVariantImageUrl({
-            variantImageUrl: variant.image?.url,
-            variantMediaUrl: variant.media.nodes[0]?.image?.url,
-            featuredMediaUrl: product.featuredMedia?.preview?.image?.url,
-            featuredImageUrl: product.featuredImage?.url,
-          }),
-        });
-      }
+  for (let page = 0; page < 80; page += 1) {
+    const data = await fetchCatalogPage(shop, token, cursor, CATALOG_VARIANT_PAGE_SIZE);
+    for (const variant of data.productVariants.nodes) {
+      const media = variant.media.nodes[0];
+      variants.push({
+        id: variant.id,
+        productId: variant.product.id,
+        productTitle: variant.product.title,
+        variantTitle: variant.title,
+        sku: variant.sku ?? "",
+        barcode: variant.barcode ?? "",
+        price: variant.price,
+        compareAtPrice: variant.compareAtPrice,
+        inventoryQuantity: variant.inventoryQuantity ?? 0,
+        collectionIds: variant.product.collections.nodes.map((collection) => collection.id),
+        imageUrl: resolveVariantImageUrl({
+          variantMediaUrl: media?.image?.url ?? media?.preview?.image?.url,
+          featuredMediaUrl: variant.product.featuredMedia?.preview?.image?.url,
+        }),
+      });
     }
-    if (!data.products.pageInfo.hasNextPage) break;
-    cursor = data.products.pageInfo.endCursor;
+    if (!data.productVariants.pageInfo.hasNextPage) break;
+    cursor = data.productVariants.pageInfo.endCursor;
   }
   return variants;
 }

@@ -20,6 +20,9 @@ export default function HelpPage() {
       <h2>Quick start</h2>
       <ol>
         <li>
+          <strong>Open StampTag in its own browser tab.</strong> Connect the store at the StampTag address. Shopify Admin cannot keep this app inside its frame, and Shopify sign-in has to leave that frame.
+        </li>
+        <li>
           <strong>Pick products or a purchase order.</strong> Search by title, SKU, or barcode, filter by collection, or
           choose a purchase order or transfer to load its quantities. Check a row to queue 1 label, or set a quantity above
           0 for every variant you want to print.

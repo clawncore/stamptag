@@ -163,7 +163,7 @@ describe("merchant sessions", () => {
     expect(payload.mode).toBe("shopify");
     expect(payload.shop.domain).toBe("stamptag-connected.myshopify.com");
     expect(payload.catalog).toEqual([]);
-    expect(payload.catalogError).toMatch(/Shopify store/);
+    expect(payload.catalogError).toMatch(/Shopify|Products could not be loaded/);
     await db.shop.deleteMany({ where: { domain: "stamptag-connected.myshopify.com" } });
   });
 
@@ -295,6 +295,22 @@ describe("rate limits and webhooks", () => {
     const response = await startAuth(new Request("http://localhost/api/auth?shop=northline-supply.myshopify.com"));
     expect(response.status).toBe(302);
     expect(response.headers.get("location") ?? "").toContain("https://northline-supply.myshopify.com/admin/oauth/authorize?");
+    expect(response.headers.get("set-cookie") ?? "").toContain(`${OAUTH_STATE_COOKIE}=`);
+  });
+
+  it("breaks Shopify sign-in out of an iframe instead of loading Admin in the frame", async () => {
+    process.env.SHOPIFY_API_KEY = "test-key";
+    process.env.SHOPIFY_API_SECRET = "test-secret";
+    process.env.SHOPIFY_APP_URL = "https://barcode-labels-ccda.apps.grok.bot";
+    const response = await startAuth(
+      new Request("http://localhost/api/auth?shop=northline-supply.myshopify.com", {
+        headers: { "sec-fetch-dest": "iframe" },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type") ?? "").toContain("text/html");
+    expect(response.headers.get("location")).toBeNull();
+    expect(await response.text()).toContain("window.top.location.href");
     expect(response.headers.get("set-cookie") ?? "").toContain(`${OAUTH_STATE_COOKIE}=`);
   });
 

@@ -17,6 +17,7 @@ import {
   sanitizeFilenamePart,
 } from "../src/lib/pdf-filename";
 import { resolveVariantImageUrl, shopifyThumbnailUrl } from "../src/lib/product-image";
+import { CATALOG_VARIANT_PAGE_SIZE } from "../src/lib/shopify-admin";
 import { supportEmail } from "../src/lib/support";
 import { isValidShopDomain, normalizeShopDomain } from "../src/lib/shopify-config";
 import { verifyShopifyWebhookHmac } from "../src/lib/shopify-webhook";
@@ -323,6 +324,10 @@ describe("barcode layout and missing barcodes", () => {
     );
     expect(normalizeShopDomain("northline-supply")).toBe("northline-supply.myshopify.com");
     expect(isValidShopDomain(normalizeShopDomain("https://admin.shopify.com/store/northline-supply"))).toBe(true);
+  });
+
+  it("loads Shopify variants in pages small enough for the Admin API cost limit", () => {
+    expect(CATALOG_VARIANT_PAGE_SIZE).toBeLessThanOrEqual(25);
   });
 
   it("starts a new Avery sheet on sticker 1 at the top-left", () => {

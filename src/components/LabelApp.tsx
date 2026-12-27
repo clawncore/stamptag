@@ -532,59 +532,56 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
       >
         <Page
           fullWidth
-          title="StampTag"
+          title={
+            view === "barcodes"
+              ? "Barcodes"
+              : view === "templates"
+                ? "Templates"
+                : view === "plan"
+                  ? "Plans & Usage"
+                  : view === "connect"
+                    ? "Store"
+                    : "Print labels"
+          }
           subtitle={
             data
-              ? `Barcode & Price-Tag Labels · ${data.mode === "demo" ? "Sample store" : data.mode === "setup" ? "Connect a store" : data.shop.domain}`
-              : signedInShop
-                ? `Barcode & Price-Tag Labels · ${signedInShop}`
-                : "Barcode & Price-Tag Labels"
+              ? data.mode === "demo"
+                ? "Sample store"
+                : data.mode === "setup"
+                  ? "Connect a store"
+                  : data.shop.domain
+              : signedInShop ?? undefined
           }
+          primaryAction={
+            view === "print" && data?.mode !== "setup"
+              ? {
+                  content: printActionLabel(),
+                  icon: PrintIcon,
+                  loading: busy,
+                  disabled: busy || labelCount === 0,
+                  onAction: () => preparePdf("print"),
+                }
+              : undefined
+          }
+          secondaryActions={[
+            ...(view === "print" && data?.mode !== "setup"
+              ? [{ content: "Download PDF", disabled: busy || labelCount === 0, onAction: () => preparePdf("download") }]
+              : []),
+            ...(signedInShop
+              ? [
+                  {
+                    content: "Sign out",
+                    onAction: async () => {
+                      await fetch("/api/auth/logout", { method: "POST" });
+                      window.location.href = "/";
+                    },
+                  },
+                ]
+              : []),
+          ]}
         >
           <div className={view === "print" ? "print-view" : undefined}>
           <BlockStack gap="400">
-            <div className="page-brand-row">
-              <div className="page-brand">
-                <img src="/stamptag-icon.png" alt="StampTag" width={32} height={32} />
-              </div>
-              <div className="header-actions" role="group" aria-label="Label print actions">
-                {view === "print" && data?.mode !== "setup" ? (
-                  <>
-                    <Button size="large" onClick={() => preparePdf("download")} disabled={busy || labelCount === 0}>
-                      Download PDF
-                    </Button>
-                    <Button
-                      size="large"
-                      variant="primary"
-                      icon={PrintIcon}
-                      onClick={() => preparePdf("print")}
-                      loading={busy}
-                      disabled={busy || labelCount === 0}
-                    >
-                      {printActionLabel()}
-                    </Button>
-                  </>
-                ) : null}
-                {signedInShop ? (
-                  <Button
-                    size="large"
-                    onClick={async () => {
-                      await fetch("/api/auth/logout", { method: "POST" });
-                      window.location.href = "/";
-                    }}
-                  >
-                    Sign out
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-            {signedInShop && view !== "connect" ? (
-              <Banner tone="success" title="Connected to Shopify">
-                <p>
-                  {signedInShop} is signed in. Choose products on Print labels to print barcode and price tags from this store.
-                </p>
-              </Banner>
-            ) : null}
             {data?.mode === "demo" ? (
               <Banner tone="info" title="Sample store is ready">
                 <p>
@@ -623,9 +620,22 @@ export function LabelApp({ connectedShop = null }: { connectedShop?: string | nu
               </Banner>
             ) : null}
             {error ? (
-              <Banner tone="critical" title="Something needs attention" onDismiss={() => setError(null)}>
-                <p>{error}</p>
-              </Banner>
+              <Banner
+                tone="critical"
+                title={error}
+                action={
+                  data?.catalogError
+                    ? {
+                        content: "Try again",
+                        onAction: () => {
+                          setError(null);
+                          refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Load failed"));
+                        },
+                      }
+                    : undefined
+                }
+                onDismiss={() => setError(null)}
+              />
             ) : null}
 
             {view === "print" && data?.mode !== "setup" ? (

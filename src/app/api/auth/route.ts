@@ -31,12 +31,28 @@ export async function GET(request: Request) {
     const db = await prisma();
     await db.oAuthState.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 60 * 60 * 1000) } } });
     await db.oAuthState.create({ data: { id: state, shop } });
+    const authorizeUrl = buildAuthorizeUrl(shop, state);
+    const cookie = oauthStateCookie(state, shop, request);
+    if (request.headers.get("sec-fetch-dest") === "iframe") {
+      const safeUrl = authorizeUrl.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+      return new Response(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Continue to Shopify</title></head><body><p>Shopify sign-in continues in the main window.</p><p><a href="${safeUrl}" target="_top" rel="noopener">Continue to Shopify</a></p><script>window.top.location.href=${JSON.stringify(authorizeUrl)};</script></body></html>`,
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "private, no-store",
+            "Set-Cookie": cookie,
+          },
+        },
+      );
+    }
     return new Response(null, {
       status: 302,
       headers: {
-        Location: buildAuthorizeUrl(shop, state),
+        Location: authorizeUrl,
         "Cache-Control": "private, no-store",
-        "Set-Cookie": oauthStateCookie(state, shop, request),
+        "Set-Cookie": cookie,
       },
     });
   } catch (error) {
