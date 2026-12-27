@@ -2,7 +2,8 @@ name: Keep Render awake
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    # Off the top of the hour. Render sleeps a free service after 15 quiet minutes.
+    - cron: "1,6,11,16,21,26,31,36,41,46,51,56 * * * *"
   workflow_dispatch:
 
 jobs:
@@ -13,8 +14,15 @@ jobs:
         env:
           APP_URL: ${{ vars.APP_URL }}
         run: |
-          if [ -z "$APP_URL" ]; then
-            echo "Set the repository variable APP_URL to the Render address, for example https://stamptag.onrender.com"
-            exit 0
-          fi
-          curl -fsS --max-time 60 "${APP_URL%/}/api/health"
+          url="${APP_URL:-https://stamptag.onrender.com}"
+          url="${url%/}/api/health"
+          for attempt in 1 2 3 4 5 6 7 8; do
+            if body=$(curl -fsS --max-time 90 "$url") && printf '%s' "$body" | grep -q '"ok":true'; then
+              echo "$body"
+              exit 0
+            fi
+            echo "Attempt $attempt did not get a healthy response from $url"
+            sleep 10
+          done
+          echo "StampTag did not become healthy at $url"
+          exit 1

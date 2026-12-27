@@ -54,6 +54,6 @@ Use a free Render Web Service and the existing Supabase Postgres database. Do no
 5. Set `DATABASE_URL` to the Supabase Session pooler string. If the password contains `!`, write that character as `%21`.
 6. Deploy, then open `/api/health` and confirm it returns `{"ok":true}`.
 7. Set `SHOPIFY_APP_URL` to the Render HTTPS address, plus `SHOPIFY_API_KEY` and `SHOPIFY_API_SECRET`, then redeploy.
-8. In this GitHub repository, add the Actions variable `APP_URL` with the Render address so the keep-alive workflow can ping `/api/health` every 5 minutes.
+8. The keep-alive workflow pings `https://stamptag.onrender.com/api/health` so the free Render service does not sleep. `APP_URL` is optional and only needed if the Render address changes. Open the repository Actions tab, choose **Keep Render awake**, and click **Run workflow** once. GitHub scheduled runs can start late, so also add a free external cron that requests `https://stamptag.onrender.com/api/health` every 10 minutes.
 
 In Shopify, set the App URL to the Render address and the allowed redirection URL to `https://YOUR-RENDER-HOST/api/auth/callback`. Turn **Embed app in Shopify admin** on, then release that app version. Open StampTag from the store admin after the Render deploy finishes. The embedded app signs the merchant in with a Shopify ID token, so the admin iframe does not need to jump out to the OAuth screen.
