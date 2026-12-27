@@ -15,6 +15,19 @@ export function reprintProductCount(
     .length;
 }
 
+export function printedTodayCount(printed: Record<string, PrintedRecord> | undefined, day = new Date()): number {
+  return Object.values(printed ?? {}).filter((record) => {
+    if (record.labelsPrinted <= 0) return false;
+    const when = new Date(record.lastPrintedAt);
+    return (
+      !Number.isNaN(when.getTime()) &&
+      when.getFullYear() === day.getFullYear() &&
+      when.getMonth() === day.getMonth() &&
+      when.getDate() === day.getDate()
+    );
+  }).length;
+}
+
 export function printedBadge(record: PrintedRecord | undefined): string {
   if (!record || record.labelsPrinted <= 0) return "Not printed";
   const when = new Date(record.lastPrintedAt);

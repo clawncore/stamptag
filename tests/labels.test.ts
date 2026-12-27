@@ -17,7 +17,9 @@ import {
   sanitizeFilenamePart,
 } from "../src/lib/pdf-filename";
 import { resolveVariantImageUrl, shopifyThumbnailUrl } from "../src/lib/product-image";
-import { printedBadge, printedCount, reprintProductCount } from "../src/lib/print-track";
+import { matchesCatalogFilters, printedOnDay } from "../src/lib/catalog-filter";
+import { printedBadge, printedCount, printedTodayCount, reprintProductCount } from "../src/lib/print-track";
+import type { CatalogVariant } from "../src/lib/types";
 import { CATALOG_VARIANT_PAGE_SIZE } from "../src/lib/shopify-admin";
 import { supportEmail } from "../src/lib/support";
 import { isValidShopDomain, normalizeShopDomain } from "../src/lib/shopify-config";
@@ -356,5 +358,55 @@ describe("printed label tracking", () => {
   it("labels a product that has never been printed", () => {
     expect(printedBadge(undefined)).toBe("Not printed");
     expect(printedBadge(printed["gid://variant/1"])).toContain("Printed 4");
+  });
+});
+
+describe("catalog filters", () => {
+  const variant = (overrides: Partial<CatalogVariant> = {}): CatalogVariant => ({
+    id: "gid://variant/1",
+    productId: "gid://product/1",
+    productTitle: "Harbor Linen Shirt",
+    variantTitle: "Small",
+    sku: "HLS-S",
+    barcode: "012345678905",
+    price: "68.00",
+    compareAtPrice: null,
+    inventoryQuantity: 4,
+    collectionIds: ["col-apparel"],
+    imageUrl: null,
+    ...overrides,
+  });
+  const printedAt = new Date(2026, 11, 27, 15, 0, 0);
+  const printed = {
+    "gid://variant/1": { labelsPrinted: 2, lastPrintedAt: printedAt.toISOString() },
+  };
+  const day = new Date(2026, 11, 27, 18, 0, 0);
+
+  it("combines print, stock, and barcode filters", () => {
+    const filters = {
+      query: "",
+      collectionId: "all",
+      print: "printed" as const,
+      stock: "in-stock" as const,
+      barcode: "has-barcode" as const,
+      job: "all" as const,
+    };
+    expect(matchesCatalogFilters(variant(), filters, printed, {}, day)).toBe(true);
+    expect(matchesCatalogFilters(variant({ inventoryQuantity: 0 }), filters, printed, {}, day)).toBe(false);
+    expect(matchesCatalogFilters(variant({ id: "gid://variant/2" }), filters, printed, {}, day)).toBe(false);
+  });
+
+  it("keeps only products printed on the chosen day", () => {
+    expect(printedOnDay(printed["gid://variant/1"], day)).toBe(true);
+    expect(printedTodayCount(printed, day)).toBe(1);
+    expect(
+      matchesCatalogFilters(
+        variant(),
+        { query: "", collectionId: "all", print: "printed-today", stock: "all", barcode: "all", job: "all" },
+        printed,
+        {},
+        new Date(2026, 11, 28, 18, 0, 0),
+      ),
+    ).toBe(false);
   });
 });

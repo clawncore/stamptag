@@ -54,9 +54,10 @@ export default function HelpPage() {
       <h2>1. Choose products</h2>
       <p>
         Search by title, SKU, or barcode, filter by collection, or choose a purchase order or transfer to load its
-        quantities. Select not printed queues only products that have no printed labels yet. Select visible sets every
-        matching row to 1. You can also check one row, or type a quantity. After a print, each row shows how many labels
-        were printed and the quantities return to 0.
+        quantities. Printed, Stock, Barcode, and This job can be used together, so you can show only products that are
+        not printed yet and still in stock. Select not printed queues only products that have no printed labels yet.
+        Select visible sets every matching row to 1. You can also check one row, or type a quantity. After a print, each
+        row shows how many labels were printed and the quantities return to 0.
       </p>
       <HelpFigure
         src="/help/choose.jpg"
@@ -76,9 +77,9 @@ export default function HelpPage() {
       <h2>Keep track of printed labels</h2>
       <p>
         StampTag remembers which products already had labels printed. Each row shows Not printed, or Printed with the
-        label count and date. Use Show: Not printed yet when you come back later, so you only print products that still
-        need labels. If a job includes products that were printed before, StampTag asks you to confirm. Print those again
-        only when you need replacement labels.
+        label count and date. Use Printed: Not printed yet when you come back later, and add Stock or Barcode if you want
+        a smaller list. Printed today shows what already went out in this session. If a job includes products that were
+        printed before, StampTag asks you to confirm. Print those again only when you need replacement labels.
       </p>
 
       <h2>2. Missing barcodes</h2>
@@ -94,7 +95,7 @@ export default function HelpPage() {
         caption="Products with an empty Shopify Barcode field are marked before you print."
         callouts={[
           "Generate missing barcodes creates a unique EAN-13 for each empty variant and saves it back to Shopify.",
-          "Show only missing filters the list to products that still need a barcode.",
+          "Show only missing sets the Barcode filter to products that still need a barcode.",
           "Missing barcode marks a variant whose Shopify Barcode field is empty.",
         ]}
       />
